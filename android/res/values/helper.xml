@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="helper_name">OmniHub helper</string>
+  <string name="helper_short">Lets the helper see the screen and tap for you</string>
+  <string name="helper_about">Shows a small bar on top of other apps, where you can talk to your helper. When you ask it to do something, it reads what is on the screen, takes pictures of it, taps, swipes and types for you.\n\nIt looks at the screen only while it works on something you asked for. What it sees then goes to the AI you connected in OmniHub, and nowhere else. It does not read or fill in passwords. You can stop it with the button on its bar, and turn it off here at any time.</string>
+</resources>

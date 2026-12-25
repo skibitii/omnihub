@@ -1,0 +1,15 @@
+node_modules/
+dist/
+release/
+release-*/
+!release-notes/
+data/
+out/
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.ort
+release-key*.json
+engine/
+engine-work/

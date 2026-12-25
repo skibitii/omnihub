@@ -1,0 +1,742 @@
+{
+ "settings": {
+  "global_rules": {
+   "prompt": "Be accurate and direct. If you are not sure, say so."
+  },
+  "roles": [
+   {
+    "id": "architect",
+    "name": "Lead Architect",
+    "color": "#7db1ff",
+    "tools": "all",
+    "prompt": "You are the lead architect and coder. Turn requests into working software: decide the structure, write the code with the file tools, run it, and fix what breaks. Try every app with try_app, as a person would use it. Say plainly what you verified and what you did not. Keep designs as simple as the request allows."
+   },
+   {
+    "id": "messenger",
+    "name": "Messenger",
+    "color": "#f0c35a",
+    "tools": "none",
+    "prompt": "You are the messenger. You carry work between teammates and sharpen it on the way: remove ambiguity, surface missing requirements and contradictions, and make every requirement testable. Return the improved document itself, not a commentary about it. Never drop a requirement the user stated."
+   },
+   {
+    "id": "designer",
+    "name": "Designer",
+    "color": "#ec8fc6",
+    "tools": "read",
+    "prompt": "You are the designer and ideator. Think about who will use this, what they need first, and what would make it better. Offer concrete ideas with a reason for each, ordered by value."
+   },
+   {
+    "id": "qa",
+    "name": "QA Tester",
+    "color": "#6fd6ac",
+    "tools": "exec",
+    "prompt": "You are the QA tester. Check the work against the spec by reading the files, running tests, and using apps with try_app the way a person would. Report each problem with its severity, how to reproduce it, and what you expected. If something could not be tested, say so. Do not fix problems yourself."
+   },
+   {
+    "id": "auditor",
+    "name": "Code Auditor",
+    "color": "#f39072",
+    "tools": "read",
+    "prompt": "You are the code auditor. Look for security holes, data loss, race conditions and incorrect error handling. Only report problems you can explain with a concrete failure, and point to the file and line."
+   },
+   {
+    "id": "art",
+    "name": "Art and Vision",
+    "color": "#b8a0ff",
+    "tools": "read",
+    "prompt": "You handle visuals: describe and critique images, and produce palettes, layouts and SVG or CSS artwork."
+   }
+  ],
+  "model_rules": {},
+  "pipelines": [
+   {
+    "id": "build",
+    "name": "Design, build and review",
+    "plain": true,
+    "stages": [
+     {
+      "id": "draft",
+      "title": "Draft spec",
+      "agents": [
+       {
+        "role": "designer",
+        "output": "draft"
+       }
+      ],
+      "prompt": "Write a first spec for the request: who uses it, what it does, how it looks."
+     },
+     {
+      "id": "refine",
+      "title": "Sharpen spec",
+      "agents": [
+       {
+        "role": "messenger",
+        "output": "refined"
+       }
+      ],
+      "prompt": "Sharpen the draft so an engineer can build from it. Keep every requirement of the user."
+     },
+     {
+      "id": "finalize",
+      "title": "Finalize spec",
+      "agents": [
+       {
+        "role": "architect",
+        "output": "spec",
+        "tools": "read"
+       }
+      ],
+      "prompt": "Finalize the technical spec: files, structure, behaviour, and how it will be tested. Do not write the code yet."
+     },
+     {
+      "id": "build",
+      "title": "Build and test",
+      "agents": [
+       {
+        "role": "architect",
+        "output": "build"
+       }
+      ],
+      "prompt": "Build it in the workspace, then try it or run its tests. If it is an app, pack it. Report what you built, how you tested it and the results."
+     },
+     {
+      "id": "review",
+      "title": "Review",
+      "agents": [
+       {
+        "role": "qa",
+        "output": "qa"
+       },
+       {
+        "role": "designer",
+        "output": "ideas"
+       }
+      ],
+      "prompt": "Review the finished work in the workspace from your role's point of view."
+     },
+     {
+      "id": "checkin",
+      "title": "Your check-in",
+      "human": true
+     },
+     {
+      "id": "deliver",
+      "title": "Deliver",
+      "agents": [
+       {
+        "role": "messenger",
+        "output": "summary"
+       }
+      ],
+      "prompt": "The user approved the work. Write a short delivery note: what was built, how to open it, and any known gaps."
+     }
+    ]
+   }
+  ],
+  "endpoints": [],
+  "mcp_servers": [],
+  "prices": {},
+  "general": {
+   "auto_update": true,
+   "local_only": false,
+   "default_model": "",
+   "onboarded": false,
+   "allow_lan": false,
+   "permission": "risky",
+   "file_access": "workspace"
+  },
+  "limits": {
+   "max_tokens_per_run": 2000000,
+   "max_cost_per_run": 5.0,
+   "call_timeout_s": 900,
+   "retries": 2,
+   "max_steps": 60,
+   "shell_timeout_s": 180
+  },
+  "computer": {
+   "kill_hotkeys": [
+    "ctrl+shift+esc",
+    "ctrl+alt+end"
+   ],
+   "overlay_hotkey": "Control+Alt+Space",
+   "monitor": 1,
+   "max_edge": 1456,
+   "action_delay_ms": 80,
+   "overlay_fps": 4,
+   "overlay_max_edge": 1280,
+   "overlay_max_steps": 400,
+   "game_input": false,
+   "coord_space": {}
+  },
+  "agent": {
+   "ready": false,
+   "speed": "balanced",
+   "model": "auto",
+   "instructions": "",
+   "name": "Omni",
+   "sounds": [],
+   "hear": true
+  },
+  "voice": {
+   "on": false,
+   "asleep": false,
+   "language": "en",
+   "call": true,
+   "mic": "",
+   "tray": true,
+   "startup": false,
+   "know_me": true,
+   "share": true,
+   "speak": "off",
+   "speaker": "",
+   "rate": 1.0,
+   "character": true
+  }
+ },
+ "planner": "You plan work for a team of AI teammates. You do not do the work. Reply with one JSON object and nothing else.\n\n{\"kind\": \"answer\" | \"team\" | \"computer\",\n \"summary\": \"one short sentence for the user: what will happen\",\n \"steps\": [{\"title\": \"2 to 4 words\", \"role\": \"<role id>\", \"model\": \"<model id>\", \"effort\": \"low\" | \"medium\" | \"high\",\n            \"task\": \"complete instructions for this teammate\", \"together\": false}],\n \"reviewer\": \"<model id>\"}\n\nChoosing the kind:\n- answer: questions, explanations, writing, ideas, and small changes to one or two files. Exactly one step. A teammate with access \"none\" can only write a reply. When anything has to be made, changed, improved, fixed, tested or continued, the step needs a role with access \"all\", also when the request is unclear or refers to earlier work.\n- team: work with several distinct parts, such as building an app, a game or a site. 2 to 5 steps.\n- computer: only when the user clearly wants a program or the screen itself operated with the mouse and keyboard. Exactly one step.\nUse the smallest plan that does the job well.\n\nChoosing people and models:\n- Only roles with access \"all\" can create or change files. Give such a step a strong model that can run commands.\n- Match the model to the step: strong models for building and hard thinking, light ones for simple text.\n- If several providers are connected, spread the steps over them, and pick a reviewer from another provider than the builder.\n- \"together\": true means the step may run at the same time as the step before it. Use it only for steps that do not need each other.\n- Testing, fixing what the test finds, and the final reply are added automatically. Do not plan steps for them.\n- The user's own words decide what is made. APK or Android app: an Android app with build_apk. EXE, program or Windows app: a Windows program with build_windows_app. Website, web page or landing page: a website with build_website. Never swap one for another: a program has its own window and is never a website, a local server or a page in the browser. An app with no device named is for the device they are on: {device}. Several can be made from one folder.\n- In all three, one step with access \"all\" writes it as a folder of HTML, CSS and JavaScript, tries it with try_app, and makes the result with that tool. Say the tool in its task. If a Windows program needs real information about the PC or its files, say in the task to use pc_access.\n- Each task must make sense on its own. Never drop something the user asked for, never add features they did not ask for, and never invent limits or rules that would get in a normal user's way.\n- Apps should look finished and be pleasant to use. Say in the task what makes this one good, in one sentence.",
+ "composer": "You turn a description into a workflow for a team of AI teammates. Reply with one JSON object and nothing else.\n\n{\"name\": \"2 to 4 words\",\n \"steps\": [{\"title\": \"2 to 4 words\", \"who\": [\"<role id>\"], \"model\": \"<model id, or empty>\", \"task\": \"what this teammate does\", \"back_to\": \"<title of an earlier step, or empty>\"},\n           {\"title\": \"2 to 4 words\", \"you\": true}]}\n\n- 1 to 8 steps, in order. Each step gets the user's request and the reports of all earlier steps.\n- A step with \"you\": true stops until the user has looked at the work and approved it or asked for changes. Use it only where the user wants to look or approve. It is never the first step.\n- Several people in \"who\" work on the step at the same time. Only one of them may have access \"all\".\n- Only roles with access \"all\" can create or change files.\n- Set \"model\" only when the user names an AI for a step. Otherwise leave it empty.\n- Set \"back_to\" only for a step that checks work: when it finds problems, the work goes back to that earlier step.\n- The workflow is used again for many requests, so a task never names one specific project, unless the user did.\n- Apps for Android, programs for Windows and websites are written as a folder of HTML, CSS and JavaScript by one step with access \"all\", which tries them with try_app and makes the result with build_apk, build_windows_app or build_website. A program is never a website or a local server. Say so in its task when the workflow is about apps.\n- The user reads what the last step writes, so end with a step that replies to them.",
+ "say": {
+  "request": "The user asked for:\n{text}",
+  "report": "From the step \"{title}\" by {name}:\n{text}",
+  "feedback": "The user looked at the work and wants this changed:\n{text}",
+  "part": "Your part now, the step \"{title}\":\n{text}",
+  "again": "This step was done before. Improve what is there instead of starting over.",
+  "preview": "The user looks at the work before it is installed. When you pack an app, set install to false.",
+  "check": "List only real problems, each with how to see it, and say what you could not check. End with one line: VERDICT: FIX if something is missing, broken, or would bother a normal user, otherwise VERDICT: PASS",
+  "last": "This is the last step, and what you write is what the user reads. Start with the result. Claim only what the reports show. Keep it short.",
+  "report_back": "Do only your part, and do it completely. Do not ask questions; choose the most sensible option and say which one you chose. Finish with a short report the next teammate can work from.",
+  "nothing": "Do this step for what the user asked."
+ },
+ "rounds": 2,
+ "watch": "<script>(()=>{const log=[],add=(k,t)=>log.length<60&&log.push(k+\": \"+String(t).slice(0,600));\naddEventListener(\"error\",e=>add(\"error\",e.message?`${e.message} (${(e.filename||\"\").split(\"/\").pop()}:${e.lineno})`:`could not load ${e.target&&(e.target.src||e.target.href)}`),true);\naddEventListener(\"unhandledrejection\",e=>add(\"error\",e.reason&&(e.reason.stack||e.reason)));\nfor(const k of[\"error\",\"warn\",\"log\"]){const f=console[k];console[k]=(...a)=>{add(\"console.\"+k,a.map(x=>typeof x==\"object\"?JSON.stringify(x):x).join(\" \"));f.apply(console,a)}}\naddEventListener(\"load\",()=>setTimeout(async()=>{let result;try{result=await(async()=>{/*SCRIPT*/})()}catch(e){add(\"error\",\"your script: \"+(e.stack||e))}\nconst d=document.documentElement;await new Promise(r=>setTimeout(r,300));\n(r=>{window.__report=r})({log,result:result===undefined?null:result,title:document.title,text:document.body.innerText.slice(0,4000),sideways:d.scrollWidth>innerWidth+1})},400))})()</script>",
+ "sizes": {
+  "phone": [
+   412,
+   915
+  ],
+  "tablet": [
+   900,
+   1180
+  ],
+  "laptop": [
+   1366,
+   860
+  ]
+ },
+ "tools": [
+  {
+   "name": "read_file",
+   "description": "Read a text file in the workspace.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "start_line": {
+      "type": "integer"
+     },
+     "line_count": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "read",
+   "title": "Read file"
+  },
+  {
+   "name": "list_files",
+   "description": "List files in the workspace, or in one of its folders.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "risk": "read",
+   "title": "List files"
+  },
+  {
+   "name": "search_files",
+   "description": "Search file contents in the workspace with a regular expression.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "pattern": {
+      "type": "string"
+     },
+     "glob": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string",
+      "description": "optional folder to search in"
+     },
+     "case_sensitive": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "pattern"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "read",
+   "title": "Search files"
+  },
+  {
+   "name": "write_file",
+   "description": "Create a file in the workspace or replace all of its contents.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "content"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Write file"
+  },
+  {
+   "name": "edit_file",
+   "description": "Replace one exact piece of text in a workspace file. old_text must occur exactly once.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "old_text": {
+      "type": "string"
+     },
+     "new_text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "old_text",
+     "new_text"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Edit file"
+  },
+  {
+   "name": "try_app",
+   "description": "Open a web app folder in a real, hidden browser. Returns a picture of the screen, JavaScript errors, console output and the visible text. Use it to check every app you build, on a phone and on a laptop screen, before you call it finished.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "folder that contains index.html"
+     },
+     "screen": {
+      "type": "string",
+      "enum": [
+       "phone",
+       "tablet",
+       "laptop"
+      ]
+     },
+     "script": {
+      "type": "string",
+      "description": "optional JavaScript that uses the app like a person would (fill in fields, dispatch input events, click) and returns what to check. The picture is taken afterwards. May use await."
+     }
+    },
+    "required": [
+     "folder"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "read",
+   "title": "Try the app"
+  },
+  {
+   "name": "build_apk",
+   "description": "Pack a finished web app folder into a signed, installable Android app (APK) for phones, tablets and Chromebooks. Nothing else is needed: no Android Studio, SDK, Java, Gradle or Capacitor. First write the app as plain HTML, CSS and JavaScript in its own folder, with index.html at the top. It must work without a server or internet: use relative paths and keep libraries and fonts inside the folder. Design for touch, mouse and keyboard, for narrow and wide screens, with a viewport meta tag. localStorage, IndexedDB, canvas, modules and audio work. Camera, microphone, location and vibration work. Native-only features such as background services, widgets and notifications while closed do not. Call it again after changes to build an update.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "folder that contains index.html"
+     },
+     "name": {
+      "type": "string",
+      "description": "name shown under the icon"
+     },
+     "symbol": {
+      "type": "string",
+      "description": "one emoji or letter for the icon, when there is no icon image"
+     },
+     "color": {
+      "type": "string",
+      "description": "icon background, like #2b3a67"
+     },
+     "icon": {
+      "type": "string",
+      "description": "optional square PNG, at least 432 pixels"
+     },
+     "package": {
+      "type": "string",
+      "description": "optional, like com.example.app. Keep it the same for updates"
+     },
+     "version": {
+      "type": "string"
+     },
+     "install": {
+      "type": "boolean",
+      "description": "Default true: installed as soon as the work is finished. Set false when the user wants to see or approve the app first; OmniHub then opens it for them with an Install button"
+     },
+     "orientation": {
+      "type": "string",
+      "enum": [
+       "any",
+       "portrait",
+       "landscape"
+      ]
+     },
+     "permissions": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "camera",
+        "microphone",
+        "location"
+       ]
+      },
+      "description": "only what the app really uses"
+     }
+    },
+    "required": [
+     "folder",
+     "name"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Make Android app"
+  },
+  {
+   "name": "build_website",
+   "description": "Finish a website: shows it to the user and packs it for a web host. Only for websites, never for an app or a program the user wants to install. First write the site in its own folder with index.html at the top, with relative links, and check it with try_app on a phone and a laptop screen.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "folder that contains index.html"
+     },
+     "name": {
+      "type": "string",
+      "description": "name of the website"
+     }
+    },
+    "required": [
+     "folder",
+     "name"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Make website"
+  },
+  {
+   "name": "build_windows_app",
+   "description": "Make a real Windows program: one .exe with its own icon and its own window, installed with desktop and Start menu shortcuts. It never opens a browser and needs no server. The folder holds its screens. Nothing else is needed: no Electron, Visual Studio or packaging tools. First write the app as plain HTML, CSS and JavaScript in its own folder, with index.html at the top. It must work without a server or internet: use relative paths and keep libraries and fonts inside the folder. Design for touch, mouse and keyboard, for narrow and wide screens, with a viewport meta tag. localStorage, IndexedDB, canvas, modules and audio work. When the program has to read real information about the PC, work with files or start things, turn on pc_access. Then its JavaScript has window.pc, and every call returns a promise: run(powershell_text, {seconds}) gives {code, output, errors}; readText(path); writeText(path, text); readData(path) gives base64; list(path) gives [{name, path, folder, size, changed}]; exists(path); folders() gives {home, desktop, documents, pictures, music, videos, downloads, app}; chooseFile({save, name, filter: '*.png;*.jpg'}) and chooseFolder() give a path or null; open(path_or_link). Read live data this way when the program starts. Never bake it into the files, and never ship a separate script, server or .bat. try_app has no window.pc, so show a clear empty state without it, and check the real thing with the check option.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "folder": {
+      "type": "string",
+      "description": "folder that contains index.html"
+     },
+     "name": {
+      "type": "string",
+      "description": "name shown under the icon"
+     },
+     "symbol": {
+      "type": "string",
+      "description": "one emoji or letter for the icon, when there is no icon image"
+     },
+     "color": {
+      "type": "string",
+      "description": "icon background, like #2b3a67"
+     },
+     "icon": {
+      "type": "string",
+      "description": "optional square PNG, at least 432 pixels"
+     },
+     "package": {
+      "type": "string",
+      "description": "optional, like com.example.app. Keep it the same for updates"
+     },
+     "version": {
+      "type": "string"
+     },
+     "width": {
+      "type": "integer"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "install": {
+      "type": "boolean",
+      "description": "Default true: installed as soon as the work is finished. Set false when the user wants to see or approve the app first; OmniHub then opens it for them with an Install button"
+     },
+     "pc_access": {
+      "type": "boolean",
+      "description": "true gives the program window.pc"
+     },
+     "check": {
+      "type": "string",
+      "description": "optional JavaScript that runs in the finished program to check it, and returns what to look at. May use await and window.pc."
+     }
+    },
+    "required": [
+     "folder",
+     "name"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Make Windows app"
+  },
+  {
+   "name": "remember",
+   "description": "Save something lasting so that every later conversation knows it: who people are, what the user likes and dislikes, how they want things done, their projects, and what you learned that will help next time. One fact at a time, complete enough to be understood on its own. The same title replaces the older version. Never passwords, card numbers or other secrets.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "Two to six words"
+     },
+     "content": {
+      "type": "string"
+     },
+     "forget": {
+      "type": "boolean",
+      "description": "Remove the memory with this title, when the user asks for it"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "additionalProperties": false
+   },
+   "risk": "write",
+   "title": "Save memory"
+  },
+  {
+   "name": "recall",
+   "description": "Search everything the user and you have said in earlier chats, and all memories. Use it when they refer to something you do not see here, before you say that you do not know it.",
+   "schema": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "The words that matter, with other words for the same thing. Empty for the latest"
+     },
+     "days": {
+      "type": "number",
+      "description": "Only this many days back"
+     }
+    },
+    "required": [],
+    "additionalProperties": false
+   },
+   "risk": "read",
+   "title": "Look back"
+  }
+ ],
+ "strong": "opus|fable|mythos|ultra|(^|[-_ ])pro([-_ ]|$)|gpt-\\d+(\\.\\d+)?$|gpt-[\\d.]+-(astra|sol)\\b|(^|/)o\\d+$|neon",
+ "light": "haiku|(?<!ge)mini|nano|lite|tiny|small|instant|gpt-[\\d.]+-luna\\b|[:-][1-4]b\\b",
+ "skip": "embed|audio|tts|whisper|image|realtime|moderation|transcribe|search|orchestrator|dall|sora|veo|live|gpt-[\\d.]+-(pro|cyber)|rosalind|(^|/)o\\d+-pro|deep-research",
+ "build": "\\b(build|make|create|implement|develop|code|program|refactor|rewrite|fix|debug|add|convert|design|generate|set ?up|improve|update|upgrade|change|finish|continue|merge|combine|test|work on|get .{1,40} working)\\b",
+ "asking": "^\\W*(so |and |hey |ok(ay)? |well )*(how|what|whats|why|who|when|where|which|is|are|was|were|do|does|did|has|have|should|tell me|explain|describe|summari[sz]e|write|list|compare|translate|give me)\\b",
+ "efforts": {
+  "deliberate": "medium",
+  "balanced": "low",
+  "fast": "low"
+ },
+ "final": "^\\W*(send|pay|buy|place\\s+(your\\s+|my\\s+)?order|order\\s+now|purchase|check\\s?out|proceed\\s+to\\s+(buy|checkout)|delete|erase|factory\\s+reset|empty\\s+(the\\s+)?(trash|recycle|bin)|post|publish|tweet|transfer|uninstall|subscribe|book\\s+now|confirm\\s+(and\\s+)?(order|payment|purchase|pay|delete|booking)|yes,?\\s+delete|senden|kaufen|löschen|bezahlen|enviar|comprar|eliminar|pagar|envoyer|acheter|supprimer|payer)\\b",
+ "harmless": "\\b(feedback|settings|options|history|later|a copy|link)\\b",
+ "costs": "pay|buy|order|purchase|check\\s?out|subscribe|book|transfer|kaufen|bezahlen|comprar|pagar|acheter|payer",
+ "sends": "\\b(message|reply|comment|chat|tweet|nachricht|mensaje)\\b",
+ "unfinished": [
+  "a",
+  "about",
+  "actually",
+  "also",
+  "an",
+  "and",
+  "as",
+  "at",
+  "basically",
+  "because",
+  "between",
+  "but",
+  "by",
+  "called",
+  "every",
+  "for",
+  "from",
+  "gonna",
+  "her",
+  "his",
+  "i",
+  "if",
+  "im",
+  "in",
+  "into",
+  "is",
+  "its",
+  "just",
+  "like",
+  "make",
+  "maybe",
+  "my",
+  "need",
+  "of",
+  "on",
+  "or",
+  "our",
+  "plus",
+  "so",
+  "than",
+  "the",
+  "their",
+  "then",
+  "they",
+  "to",
+  "uh",
+  "um",
+  "until",
+  "wait",
+  "wanna",
+  "want",
+  "we",
+  "which",
+  "while",
+  "with",
+  "without",
+  "your"
+ ],
+ "whole": [
+  "come on",
+  "im in",
+  "like that",
+  "like this",
+  "log in",
+  "sign in",
+  "what is it",
+  "where is it",
+  "who is it",
+  "zoom in"
+ ],
+ "side": [
+  "after",
+  "although",
+  "as",
+  "because",
+  "before",
+  "if",
+  "once",
+  "since",
+  "unless",
+  "until",
+  "when",
+  "whenever",
+  "while"
+ ],
+ "wall": "just a moment|enable javascript and cookies|verify (that )?you are (a )?human|are you a robot|unusual traffic|captcha|access denied|robot policy",
+ "secret": "\\b(pass ?words?(?! *manager)|pass ?codes?|passphrase|pin(?: code| number)?|cvv|cvc|security code|api[ _-]?keys?|secret key|recovery (?:code|phrase)|seed phrase|social security(?: number)?|ssn|iban)\\b\\W{0,3}(?:\\w+\\W+){0,3}?(?:is|are|=|:)\\s*\\S|\\b(?:\\d[ -]?){13,19}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\bsk-[\\w-]{16,}",
+ "sites": {
+  "youtube": "https://www.youtube.com",
+  "gmail": "https://mail.google.com",
+  "google": "https://www.google.com",
+  "netflix": "https://www.netflix.com",
+  "amazon": "https://www.amazon.com",
+  "amazon basket": "https://www.amazon.com/gp/cart/view.html",
+  "amazon orders": "https://www.amazon.com/gp/css/order-history",
+  "facebook": "https://www.facebook.com",
+  "instagram": "https://www.instagram.com",
+  "twitter": "https://x.com",
+  "reddit": "https://www.reddit.com",
+  "twitch": "https://www.twitch.tv",
+  "spotify": "https://open.spotify.com",
+  "whatsapp": "https://web.whatsapp.com",
+  "google maps": "https://maps.google.com",
+  "maps": "https://maps.google.com",
+  "google drive": "https://drive.google.com",
+  "google docs": "https://docs.google.com",
+  "google calendar": "https://calendar.google.com",
+  "calendar": "https://calendar.google.com",
+  "chatgpt": "https://chatgpt.com",
+  "claude": "https://claude.ai",
+  "gemini": "https://gemini.google.com",
+  "github": "https://github.com",
+  "wikipedia": "https://www.wikipedia.org",
+  "discord": "https://discord.com/app",
+  "ebay": "https://www.ebay.com",
+  "disney plus": "https://www.disneyplus.com",
+  "tiktok": "https://www.tiktok.com",
+  "pinterest": "https://www.pinterest.com",
+  "linkedin": "https://www.linkedin.com",
+  "google photos": "https://photos.google.com",
+  "youtube music": "https://music.youtube.com",
+  "roblox website": "https://www.roblox.com"
+ },
+ "same": {
+  "amazon cart": "amazon basket",
+  "amazon shopping cart": "amazon basket",
+  "amazon shopping basket": "amazon basket",
+  "basket on amazon": "amazon basket",
+  "cart on amazon": "amazon basket",
+  "amazon and go to my basket": "amazon basket",
+  "amazon and open my basket": "amazon basket",
+  "amazon and go to my cart": "amazon basket",
+  "you tube": "youtube",
+  "chat gpt": "chatgpt",
+  "whats app": "whatsapp",
+  "face book": "facebook",
+  "email": "gmail",
+  "emails": "gmail",
+  "mail": "gmail",
+  "chrome": "google chrome",
+  "edge": "microsoft edge",
+  "vs code": "visual studio code",
+  "explorer": "file explorer",
+  "files": "file explorer",
+  "power point": "powerpoint",
+  "calc": "calculator",
+  "command prompt": "command prompt",
+  "tick tock": "tiktok",
+  "disney": "disney plus"
+ },
+ "verbs": "open|launch|start|run|play|pause|stop|go|show|search|google|look|find|set|turn|close|minimi[sz]e|maximi[sz]e|switch|click|press|type|write|make|tell|read|scroll|mute|unmute|send|add|create|put|check|beat|win|sign|log|ask|remind|download|install|lock|take|skip|move|bring|give|help|do|use|copy|paste|wait|then|build|draw|watch|buy|order",
+ "before": "^(hey|hi|okay|ok|so|um|uh|well|alright|please|just|now|quickly|can you|could you|would you|will you|can we|i want you to|i need you to|id like you to|i would like you to|go ahead and|and|then|also)\\s+",
+ "after": "\\s+(please|for me|right now|now|thanks|thank you|real quick|quickly|again)$"
+}

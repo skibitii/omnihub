@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shell every app uses. OmniHub fills in the package, name, version, orientation and permissions (see backend/omnihub/apk.py). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.omnihub.template" android:versionCode="1" android:versionName="TEMPLATE_VERSION">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+  <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+  <!-- Laptops without a touch screen can install it too. -->
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
+  <uses-feature android:name="android.hardware.location" android:required="false" />
+  <application android:label="TEMPLATE_LABEL" android:icon="@mipmap/icon" android:theme="@style/App" android:usesCleartextTraffic="true"
+      android:allowBackup="true" android:hardwareAccelerated="true" android:resizeableActivity="true">
+    <activity android:name="app.omnihub.shell.MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="unspecified"
+        android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|touchscreen|fontScale">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
