@@ -47,10 +47,23 @@ async def test_a_description_becomes_a_workflow(kit):
                                       {"title": "Test", "who": ["qa"], "task": "Test it.", "back_to": "build"}, {"title": "Approve", "you": True}]}
     app = await kit.boot(lambda q: "Here it is: " + json.dumps(made))
     app.settings["general"]["default_model"] = "demo/scripted"
+    rows = []  # only the demo, never the AIs of whoever runs the tests
+
+    async def describe():
+        return rows
+    app.registry.describe = describe
+    app.auto.forget()
     w = await app.auto.compose("build, test, then I approve")
     workflows.check([w])
     assert [s["title"] for s in w["stages"]] == ["Build", "Test", "Approve"] and w["stages"][1]["back_to"] == w["stages"][0]["id"]
     assert [(a["role"], a["model"]) for a in w["stages"][0]["agents"]] == [("architect", "")]
+    real, asked = type(kit.mock)(lambda q: json.dumps(made)), len(kit.mock.requests)
+    app.registry.builtin["anthropic"] = real
+    real.id = "anthropic"
+    rows.append({"id": "anthropic", "ready": True, "kind": "cloud", "computer": True, "models": [{"ref": "anthropic/claude-opus", "name": "Claude Opus", "vision": True}]})
+    app.auto.forget()
+    await app.auto.compose("build, test, then I approve")
+    assert len(real.requests) == 1 and len(kit.mock.requests) == asked  # a real AI replaces the demo
 
 
 @pytest.mark.parametrize("bad", [[], [{"id": "x", "name": "", "stages": FLOW["stages"]}], [{**FLOW, "stages": FLOW["stages"][2:]}],

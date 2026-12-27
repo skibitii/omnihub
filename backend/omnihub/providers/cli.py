@@ -38,6 +38,22 @@ def kill_tree(pid: int) -> None:
             pass
 
 
+def path_now() -> str:
+    """The search path as Windows has it now. Ours is from when OmniHub started, so it misses what was installed since."""
+    if os.name != "nt":
+        return ""
+    import winreg
+    out = []
+    for root, key in ((winreg.HKEY_CURRENT_USER, "Environment"),
+                      (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                out.append(os.path.expandvars(str(winreg.QueryValueEx(k, "Path")[0])))
+        except OSError:
+            pass
+    return os.pathsep.join(out)
+
+
 def find_cli(name: str, *extra: str) -> str | None:
     if p := shutil.which(name):
         return p
@@ -45,7 +61,7 @@ def find_cli(name: str, *extra: str) -> str | None:
         p = os.path.expandvars(os.path.expanduser(e))
         if os.path.isfile(p):
             return p
-    return None
+    return shutil.which(name, path=path_now()) if os.name == "nt" else None
 
 
 async def run_cli(cmd: list[str], timeout: float = 30) -> tuple[int, str]:
@@ -104,6 +120,23 @@ async def json_lines(cmd: list[str], stdin: str, cwd: str | None, env: dict[str,
             h.cancel()
 
 
+# One visible window: Anthropic's own installer, then Anthropic's own sign-in. OmniHub sees neither the password nor the sign-in.
+CLAUDE_SETUP = """
+$Host.UI.RawUI.WindowTitle = 'Claude Code'
+$exe = $env:OMNIHUB_CLAUDE
+if (-not $exe) {
+  Write-Host 'Downloading Claude Code from Anthropic. This can take a few minutes.'
+  & powershell -NoProfile -Command 'irm https://claude.ai/install.ps1 | iex'
+  $exe = Join-Path $HOME '.local\\bin\\claude.exe'
+}
+if (-not (Test-Path $exe)) { Read-Host 'Claude Code was not installed. Press Enter to close this window'; exit 1 }
+Write-Host ''
+Write-Host 'Sign in on the page that opens in your browser. This window closes by itself.'
+if ($env:OMNIHUB_CONSOLE) { & $exe auth login --console } else { & $exe auth login }
+if ($LASTEXITCODE) { Read-Host 'The sign-in did not finish. Press Enter to close this window'; exit 1 }
+"""
+
+
 class ClaudeCodeAdapter(ProviderAdapter):
     id = "claude-code"
     name = "Claude Code CLI"
@@ -114,19 +147,35 @@ class ClaudeCodeAdapter(ProviderAdapter):
     needs = "Claude Code installed and signed in (run: claude)"
 
     def _bin(self) -> str | None:
-        return find_cli("claude", "~/.local/bin/claude.exe", "~/.local/bin/claude")
+        return find_cli("claude", "~/.local/bin/claude.exe", "~/.local/bin/claude", r"%LOCALAPPDATA%\Microsoft\WinGet\Links\claude.exe",
+                        r"%APPDATA%\npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe", r"%APPDATA%\npm\claude.cmd")
+
+    def _app(self) -> bool:
+        """The Claude app for Windows. It has a sign-in of its own, which OmniHub leaves alone."""
+        local = Path(os.path.expandvars("%LOCALAPPDATA%"))
+        return (local / "AnthropicClaude").is_dir() or any((local / "Packages").glob("Claude_*"))
+
+    async def setup(self, console: bool = False) -> None:
+        """Opens Anthropic's installer, if Claude Code is missing, and its sign-in. Returns when that window is closed."""
+        exe = await asyncio.to_thread(self._bin)
+        env = {k: v for k, v in os.environ.items() if k not in ("OMNIHUB_CLAUDE", "OMNIHUB_CONSOLE")}
+        env |= ({"OMNIHUB_CLAUDE": exe} if exe else {}) | ({"OMNIHUB_CONSOLE": "1"} if console else {})
+        proc = await asyncio.create_subprocess_exec("powershell", "-NoProfile", "-Command", CLAUDE_SETUP, env=env,
+                                                    creationflags=subprocess.CREATE_NEW_CONSOLE)
+        await proc.wait()
 
     async def status(self) -> dict[str, Any]:
-        exe = self._bin()
+        exe = await asyncio.to_thread(self._bin)
         if not exe:
-            return {"ready": False, "detail": "Not installed"}
+            return {"ready": False, "setup": "install", "detail": "Claude app found, Claude Code missing"
+                    if await asyncio.to_thread(self._app) else "Not installed"}
         try:
             _, out = await run_cli([exe, "auth", "status"])
             info = json.loads(out[out.index("{"):out.rindex("}") + 1])
         except (ValueError, TimeoutError, OSError):
-            return {"ready": False, "detail": "Installed, but its sign-in could not be checked"}
+            return {"ready": False, "setup": "signin", "detail": "Installed, but its sign-in could not be checked"}
         if not info.get("loggedIn"):
-            return {"ready": False, "detail": "Installed. Run claude in a terminal to sign in."}
+            return {"ready": False, "setup": "signin", "detail": "Installed, but not signed in"}
         return {"ready": True, "detail": "Signed in"}
 
     async def models(self) -> list[ModelInfo]:

@@ -163,6 +163,8 @@ class App:
         v = self.settings["voice"]
         return "\n\n" + CHARACTER[v["speaker"]] if v["character"] and v["speak"] != "off" and v["speaker"] in CHARACTER else ""
 
+    setting_up = False  # the window that installs Claude Code or signs in to it is open
+
     def job(self, coro: Any) -> asyncio.Task:
         t = asyncio.create_task(coro)
         self.jobs.add(t)

@@ -48,6 +48,10 @@ class NewThread(BaseModel):
     workspace_id: str | None = None
 
 
+class Setup(BaseModel):
+    console: bool = False
+
+
 class AccountIn(BaseModel):
     words: str = ""
     text: str = ""
@@ -406,6 +410,26 @@ def create(app: App) -> FastAPI:
         found = await app.registry.describe()
         app.auto.learn(found)
         return found
+
+    @r.post("/providers/claude-code/setup")
+    async def claude_setup(b: Setup):
+        if app.setting_up:
+            raise HTTPException(409, "The Claude Code window is already open.")
+        app.setting_up, claude = True, app.registry.all["claude-code"]
+
+        async def work() -> None:
+            try:
+                await claude.setup(b.console)
+                if (await claude.status())["ready"]:
+                    app.bus.emit("notice", text="Claude Code is connected.")
+            except OSError as e:
+                app.bus.emit("notice", text=f"The Claude Code window could not be opened. {e}", level="error")
+            finally:
+                app.setting_up = False
+                app.auto.forget()
+                app.bus.emit("providers.changed")
+        app.job(work())
+        return OK
 
     @r.put("/keys/{provider}")
     async def set_key(provider: str, b: Value):

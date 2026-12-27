@@ -77,6 +77,21 @@ export async function loadProviders() {
   const p = await attempt(call<Provider[]>("GET", "/providers"));
   st().set({ providers: p ?? st().providers, providersLoading: false });
 }
+let looking = false, looked = 0;
+/** Notices an AI that was installed or signed in outside OmniHub. Only while none is connected, and without a sign on the screen. */
+export async function lookAgain() {
+  const s = st();
+  if (looking || s.providersLoading || s.phase !== "ready" || !s.providers.length || Date.now() - looked < 8000 || s.providers.some((p) => p.ready && p.id !== "demo")) return;
+  looking = true;
+  try { s.set({ providers: await call<Provider[]>("GET", "/providers") }); } catch { /* the next look tries again */ }
+  looking = false; looked = Date.now();
+}
+/** For the places where people wait for their AI to appear. */
+export function watchProviders() {
+  const look = () => void lookAgain(), t = setInterval(() => { if (!document.hidden) look(); }, 15000);
+  addEventListener("focus", look); look();
+  return () => { removeEventListener("focus", look); clearInterval(t); };
+}
 export async function openThread(id: string | null) {
   st().set({ threadId: id, drawer: false });
   if (!id) return;

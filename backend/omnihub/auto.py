@@ -155,7 +155,7 @@ class Auto:
         self.when = 0.0
 
     async def models(self) -> list[dict[str, Any]]:
-        if not self.when or time.monotonic() - self.when > 600:
+        if not self.when or time.monotonic() - self.when > (600 if self.found else 10):  # someone without an AI is just about to connect one
             self.learn(await self.app.registry.describe())
         return [m for m in self.found if (a := self.app.registry.all.get(m["provider"])) and self.app.registry.allowed(a)]
 
@@ -232,6 +232,8 @@ class Auto:
         """Writes a workflow from a description in the user's own words."""
         models, roles = await self.models(), self.app.settings["roles"]
         fixed = self.app.settings["general"]["default_model"]
+        if fixed.startswith("demo/") and models:  # real AIs replace the demo
+            fixed = ""
         tries = [fixed] if fixed else [r for r in dict.fromkeys([await self.pick(2), await self.pick(3)]) if r]
         if not tries:
             raise ProviderError("No AI is connected yet. Open Settings, then Models, to connect one.")

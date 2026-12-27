@@ -1,6 +1,6 @@
 import { Check, ExternalLink, FolderOpen, Loader2, RefreshCw, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { attempt, call, HERE, loadProviders, PHONE, signIn, USAGE } from "../api";
+import { useEffect, useState, type FormEvent } from "react";
+import { attempt, call, HERE, loadProviders, PHONE, signIn, USAGE, watchProviders } from "../api";
 import { useStore } from "../store";
 import type { Provider } from "../types";
 import { Dot } from "../ui/kit";
@@ -12,7 +12,7 @@ const LINKS: Record<string, [string, string]> = {
 const ABOUT: Record<string, string> = {
   chatgpt: "GPT models with the ChatGPT account you already have. No API key.",
   openrouter: "One sign-in for Claude, GPT, Gemini and many more. It has free models. For the rest you add credit there.",
-  "claude-code": "Uses the Claude Code you have installed, with your own sign-in.", antigravity: "Uses the Antigravity CLI you have installed. It cannot control the screen from here.",
+  "claude-code": "Uses Claude Code on this PC, with your own Claude account.", antigravity: "Uses the Antigravity CLI you have installed. It cannot control the screen from here.",
   anthropic: "Claude models, billed to your Claude Console account.", openai: "GPT models, billed to your OpenAI account.", gemini: "Gemini models through Google AI Studio.",
   ollama: "Free models that run on this PC.", lmstudio: "Models you loaded in LM Studio. Turn on its local server.", llamacpp: "Runs a single .gguf file.", demo: "Scripted replies for trying OmniHub without a model.",
 };
@@ -36,6 +36,8 @@ function KeyForm({ p }: { p: Provider }) {
 export function ProviderCard({ p }: { p: Provider }) {
   const [open, setOpen] = useState(false);
   const link = LINKS[p.id];
+  const setup = window.omni && !p.ready ? p.setup : undefined; // opens a window on the PC, so only there
+  const prepare = (console: boolean) => void attempt(call("POST", "/providers/claude-code/setup", { console }), "Go on in the Claude Code window");
   const signs = p.id === "openrouter" || p.id === "chatgpt", out = p.detail === "Not signed in";
   const hasKey = p.keyed && p.detail !== "No API key" && p.detail !== "No key" && !/no (api )?key/i.test(p.detail);
   return (
@@ -44,10 +46,12 @@ export function ProviderCard({ p }: { p: Provider }) {
         <Dot color={p.ready ? "var(--color-good)" : "var(--color-edge)"} />
         <div className="min-w-0 flex-1 basis-56">
           <div className="flex flex-wrap items-baseline gap-x-2"><span className="font-medium">{p.name}</span><span className={`truncate text-[13px] ${p.ready ? "text-good" : "text-dim"}`}>{p.detail}</span></div>
-          <div className="text-[13px] text-dim">{ABOUT[p.id] ?? "Your own OpenAI-compatible server."}{p.ready && p.models.length > 0 && ` ${p.models.length} ${p.models.length === 1 ? "model" : "models"}.`}</div>
+          <div className="text-[13px] text-dim">{setup === "install" ? "Set up downloads Claude Code from Anthropic and opens Anthropic's sign-in page." : setup === "signin" ? "Sign in opens Anthropic's own sign-in page." : ABOUT[p.id] ?? "Your own OpenAI-compatible server."}{p.ready && p.models.length > 0 && ` ${p.models.length} ${p.models.length === 1 ? "model" : "models"}.`}</div>
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:pl-5 empty:hidden">
-        {!p.ready && link && <a className="btn btn-bare h-8 max-sm:-ml-3 max-sm:order-1" href={link[1]} target="_blank" rel="noreferrer">{link[0]}<ExternalLink size={13} /></a>}
+        {setup && <button className="btn btn-bare h-8 max-sm:-ml-3" onClick={() => prepare(true)}>Use a Console account</button>}
+        {setup && <button className="btn btn-main h-9 px-4" onClick={() => prepare(false)}>{setup === "install" ? "Set up" : "Sign in"}</button>}
+        {!p.ready && !setup && link && <a className="btn btn-bare h-8 max-sm:-ml-3 max-sm:order-1" href={link[1]} target="_blank" rel="noreferrer">{link[0]}<ExternalLink size={13} /></a>}
         {signs && !p.ready && <button className="btn btn-main h-9 px-4" {...(p.id === "chatgpt" ? { "data-oai-siwc-button": "" } : {})} onClick={() => void signIn(p.id)}>{p.id === "chatgpt" ? "Continue with ChatGPT" : "Sign in"}</button>}
         {p.id === "chatgpt" && p.ready && <a className="btn btn-quiet h-8" href={USAGE} target="_blank" rel="noreferrer">Manage usage<ExternalLink size={13} /></a>}
         {p.id === "chatgpt" && !out && <button className="btn btn-quiet h-8" onClick={() => void signIn(p.id, true)}>Use another account</button>}
@@ -111,6 +115,7 @@ function AddServer() {
 const SIGN = ["chatgpt", "openrouter"];
 export function ProviderList({ brief }: { brief?: boolean }) {
   const { providers, providersLoading } = useStore();
+  useEffect(watchProviders, []);
   const of = (k: Provider["kind"]) => providers.filter((p) => p.kind === k && p.id !== "demo");
   const group = (title: string, list: Provider[]) => !!list.length && <section className="mb-7"><h3 className="text-[15px] font-semibold">{title}</h3>{list.map((p) => <ProviderCard key={p.id} p={p} />)}</section>;
   if (!providers.length) return <div className="flex items-center gap-2 py-8 text-dim"><Loader2 size={16} className="animate-spin" />Looking for models</div>;

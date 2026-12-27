@@ -1,7 +1,7 @@
 import { question } from "../asking";
 import { AlertTriangle, ChevronDown, Pencil, Plus, Menu, MessageSquare, Monitor, MousePointerClick, PanelLeftOpen, PanelRight, Route, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AGENT_CONFIG, answer, attempt, call, decide, HERE, patchThread, resumeRun, type AppFile } from "../api";
+import { AGENT_CONFIG, answer, attempt, call, decide, HERE, patchThread, resumeRun, watchProviders, type AppFile } from "../api";
 import { activeRun, modelName, roleOf, usage, useStore } from "../store";
 import type { Approval, Message, Mode, Run, ThreadConfig } from "../types";
 import { Composer } from "../ui/Composer";
@@ -140,6 +140,7 @@ function Flow({ config, change }: { config: ThreadConfig; change: (c: Partial<Th
 /** Which AIs Auto can choose from right now. */
 function Crew() {
   const { providers, providersLoading, set } = useStore();
+  useEffect(watchProviders, []);
   const ready = providers.filter((p) => p.ready && p.allowed && p.id !== "demo");
   if (!ready.length && providersLoading) return <p className="mt-3 h-6 text-[13px] text-dim">Looking for your AIs</p>;
   return (

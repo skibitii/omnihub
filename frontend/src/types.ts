@@ -50,7 +50,7 @@ export interface Stage { id: string; title: string; prompt?: string; back_to?: s
 export interface Pipeline { id: string; name: string; plain?: boolean; stages: Stage[] }
 export interface ModelRow { ref: string; name: string; vision: boolean; local: boolean; size?: number; auto?: boolean }
 export interface Provider {
-  id: string; name: string; kind: "cloud" | "cli" | "local"; ready: boolean; detail: string; needs: string; models: ModelRow[];
+  id: string; name: string; kind: "cloud" | "cli" | "local"; ready: boolean; detail: string; needs: string; models: ModelRow[]; setup?: "install" | "signin";
   keyed: boolean; custom: boolean; allowed: boolean; own_loop: boolean; computer: boolean;
 }
 export interface McpServer {
