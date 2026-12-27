@@ -1,5 +1,5 @@
 // The desktop shell: starts the engine, shows the main window, Omni Agent's box and the layer it draws on, and owns the global shortcuts.
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, powerMonitor } = require("electron");
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray, powerMonitor, powerSaveBlocker, Notification } = require("electron");
 const { spawn, execFile, execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const net = require("node:net");
@@ -246,6 +246,22 @@ on("background", (stay, startup) => {
     tray.on("click", focusMain);
   } else if (!keep && tray) { tray.destroy(); tray = null; if (main && !main.isVisible()) main.show(); }
   if (PACKED) app.setLoginItemSettings({ openAtLogin: !!startup, args: ["--hidden"] });
+});
+let awake = 0, awakeFor = "";
+on("awake", (how) => { // the PC does not fall asleep in the middle of a long job
+  if (how === awakeFor) return;
+  if (awakeFor) powerSaveBlocker.stop(awake);
+  awakeFor = how === "pc" || how === "screen" ? how : "";
+  if (awakeFor) awake = powerSaveBlocker.start(how === "screen" ? "prevent-display-sleep" : "prevent-app-suspension");
+});
+const notes = new Set(); // kept until they are gone, otherwise a click on them is lost
+on("notice", (title, text) => {
+  if (!main || main.isFocused() || !Notification.isSupported()) return;
+  const n = new Notification({ title: String(title).slice(0, 80), body: String(text).slice(0, 200), silent: true, icon: path.join(__dirname, "icon.png") });
+  notes.add(n);
+  n.on("click", focusMain);
+  for (const e of ["click", "close", "failed"]) n.on(e, () => notes.delete(n));
+  n.show();
 });
 on("sent", () => overlay?.blur()); // hands the keyboard back to the app underneath
 on("computer", (active, agent, rect) => { // the main window steps aside while an agent uses the screen

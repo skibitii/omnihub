@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OmniHub: your AIs, working as a team</title>
+<meta name="description" content="OmniHub is a free app for Windows and Android that lets the AIs you already use work together, and makes finished apps, programs and websites.">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="home" href="./"><img src="icon.svg" width="32" height="32" alt=""><b>OmniHub</b></a>
+  <nav><a class="gh" href="https://github.com/skibitii/omnihub">Source code</a><a href="privacy.html">Privacy policy</a></nav>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1><span>Say what you want.</span> <span>Your AIs make it.</span></h1>
+      <p>OmniHub is an app for Windows and Android. It lets the AIs you already use work as one team, and hands you the finished thing: an Android app, a Windows program or a website.</p>
+      <div class="get">
+        <a class="btn main" id="win" href="https://github.com/skibitii/omnihub/releases/latest">Download for Windows</a>
+        <a class="btn" href="https://github.com/skibitii/omnihub/releases/latest/download/OmniHub.apk">Download for Android</a>
+      </div>
+      <p class="small">Free and open source. Windows 10 or 11, Android 8 or newer, and Googlebooks and Chromebooks that run Android apps.</p>
+    </div>
+    <div class="chat" role="img" aria-label="Example: somebody asks for a recipe app. A planner, a builder and a tester pass the work on, and the finished app is ready to install.">
+      <p class="me">Make me an app for my recipes and install it</p>
+      <div class="turn" style="--c:var(--blue);--n:var(--violet)"><b>Planner</b><p>Recipes with photos, a search and a shopping list.</p></div>
+      <div class="turn" style="--c:var(--violet);--n:var(--green)"><b>Builder</b><p>Written and packed as an Android app.</p></div>
+      <div class="turn" style="--c:var(--green);--n:var(--gold)"><b>Tester</b><p>Opened it and saved a recipe. It works.</p></div>
+      <div class="turn" style="--c:var(--gold);--n:var(--gold)"><b>Messenger</b><p>Your app is ready.</p>
+        <div class="app"><i>🍲</i><span>Recipes<small>Android app</small></span><em>Install</em></div></div>
+    </div>
+  </section>
+  <section class="does">
+    <div><h2>Use the AIs you have</h2><p>One is enough. More of them can share the work.</p></div>
+    <dl>
+      <div><dt>Bring your own account</dt><dd>Sign in with ChatGPT, or connect Claude, Gemini, OpenRouter and others with a key. Models that run on your own PC work too.</dd></div>
+      <div><dt>Decide how much it may do</dt><dd>Let it work on its own, or have it ask before each step. You can limit the cost and time of a task.</dd></div>
+      <div><dt>Connect your services</dt><dd>More than 50 plugins, such as Notion, Todoist and Linear.</dd></div>
+    </dl>
+  </section>
+  <section class="does">
+    <div><h2>A helper you can talk to</h2><p>Omni Agent is a small box on top of your screen. Give it any name and call it.</p></div>
+    <dl>
+      <div><dt>It uses your device for you</dt><dd>"Open my calendar." "Set a timer for ten minutes." It can click, type and scroll in your apps once you allow it.</dd></div>
+      <div><dt>It keeps going</dt><dd>It can repeat a job until you say stop, and still answers when you talk to it. Say "pause" and it holds still until you call its name.</dd></div>
+    </dl>
+  </section>
+  <section class="does">
+    <div><h2>The same chats on every device</h2><p>Signing in with Google is optional. Without it, everything stays on the device.</p></div>
+    <dl>
+      <div><dt>Saved in your own Google Drive</dt><dd>OmniHub uses a hidden folder in your Drive that only OmniHub can open, for your chats, memories and settings. It cannot see your other files.</dd></div>
+      <div><dt>Locked with a passphrase only you know</dt><dd>Everything is encrypted on your device first. Neither Google nor the maker of OmniHub can read it. <a href="privacy.html">Read the privacy policy</a>.</dd></div>
+      <div><dt>Write to your PC from your phone</dt><dd>While OmniHub is running on the PC, the AIs there take your messages and work with the files there. If the PC is off, you can still read the chats.</dd></div>
+    </dl>
+  </section>
+</main>
+<footer class="wrap">
+  <a href="privacy.html">Privacy policy</a><a href="https://github.com/skibitii/omnihub">Source code</a><a href="https://github.com/skibitii/omnihub/issues">Questions and problems</a>
+  <p>OmniHub is not made or endorsed by OpenAI, Anthropic or Google. The names belong to their owners.</p>
+</footer>
+<script>
+// the Windows file has its version in its name, so ask GitHub for the newest one
+fetch("https://api.github.com/repos/skibitii/omnihub/releases/latest").then((r) => r.json()).then((r) => {
+  const f = r.assets.find((a) => a.name.endsWith(".exe")); if (f) document.getElementById("win").href = f.browser_download_url;
+}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 /** Omni Agent on Android: the bar on top of other apps, what it hears, plain wishes that need no AI, and its tools for the screen. */
-import { wantsSleep, wantsWake } from "../asleep";
+import { longer } from "../asking";
+import { isName, wantsGo, wantsPause, wantsSleep, wantsWake } from "../asleep";
 import type { Approval, Message, Run, Settings, Thread } from "../types";
 import { echo, hush, speak, speaking, spoken } from "../speak";
 import shared from "./defaults.json";
@@ -24,6 +25,7 @@ let host: Host;
 let mode: "off" | "bubble" | "open" = "off";
 let covered = false, visiting = false, typing = false, listening = false, heard = "", note = "", chat = "", ran = "", asked = "";
 let shown: Json = {};
+let held = false; // the person said "pause"
 let gave = { at: 0, id: "" }, awake = 0, unsaid = "", waiting = 0, talking = 0;
 const free = new Set<() => void>();
 
@@ -67,12 +69,12 @@ function refresh() {
   const words = reply?.parts.findLast((p) => p.type === "text" && p.text.trim()), stop = reply?.parts.findLast((p) => p.type === "notice");
   let says = words?.type === "text" ? plain(words.text) : stop?.type === "notice" && !run ? stop.text : "";
   if (/^[.\u2026\s]*$/.test(says)) says = "";
-  const ask = host.approvals().find((a) => a.thread_id === chat), button = ask ? String(ask.args.button).split(", ").filter((x, i, a) => !a.slice(0, i).some((y) => y.toLowerCase().includes(x.toLowerCase()))).join(", ") : "", wish = ask ? `Shall I press “${button}”?` : "";
+  const ask = host.approvals().find((a) => a.thread_id === chat), wish = ask ? longer(ask) : "";
   if (run && ran !== run.id) { // it has begun
     ran = run.id; note = ""; hush(); if (mode === "bubble") { visiting = true; mode = "open"; }
     show({ text: "", busy: true, mode });
   } else if (!run && ran) { // it is done, and its last words are the answer
-    ran = "";
+    ran = ""; go();
     const cut = past?.status === "stopped", end = cut ? "Stopped." : says || (past?.status === "error" ? past.error ?? "" : "");
     delete shown.text;
     show({ busy: false, text: end, ask: "", mode, ...leave(end) });
@@ -81,7 +83,7 @@ function refresh() {
   }
   if (ask && ask.id !== asked) void speak(wish);
   asked = ask?.id ?? "";
-  show({ name: s.agent.name, laptop: d.laptop, mode, busy: !!run, ear: lamp(), heard, ask: asked, question: wish, ...(run ? { text: note || says } : {}) });
+  show({ name: s.agent.name, hat: s.agent.hat !== false, laptop: d.laptop, mode, busy: !!run, ear: lamp(), heard, ask: asked, question: wish, ...(run ? { text: held ? rest() : note || says } : {}) });
   ear();
 }
 /** An answer stays long enough to read it. When it was only called by its name, it leaves again after that. */
@@ -119,6 +121,7 @@ async function pressed(kind: string, text: string) {
   else if (kind === "mute") tell(text, false);
   else if (kind === "spoken") spoken();
   else if (kind === "listen") {
+    if (held) { go(); wake(); return tell("Going on."); }
     const d = host.device(), v = host.settings().voice;
     if (d.hears === "none") return tell("This device cannot turn speech into text. Write to me instead.");
     if (!d.mic) { quick("front"); quick("allow", { what: "mic" }); if (!v.on) host.save({ voice: { ...v, on: true } }); return; }
@@ -131,13 +134,20 @@ function ready() {
   if (typing) quick("bar", { write: false });
   typing = false; free.forEach((f) => f()); free.clear();
 }
+/** "Pause": nothing moves until they say its name, write to it, or tap the round button. */
+const rest = () => (asleep() && host.device().local ? `Paused. Say \u201c${host.settings().agent.name}\u201d and I go on.` : "Paused. Tap the round button and I go on.");
+const still = new Set<() => void>();
+export function go() { held = false; still.forEach((f) => f()); still.clear(); }
 function halt() {
-  ready();
+  ready(); go();
   hush(); waiting++; unsaid = ""; heard = "";
   if (working()) { host.stop(); } else { delete shown.text; show({ text: "" }); }
 }
 /** While the person writes to it, it waits with its next step. */
-export const patient = () => (typing ? new Promise<void>((ok) => { free.add(ok); setTimeout(ok, 60000); }) : Promise.resolve());
+export async function patient() {
+  if (held) await new Promise<void>((ok) => { still.add(ok); });
+  if (typing) await new Promise<void>((ok) => { free.add(ok); setTimeout(ok, 60000); });
+}
 
 // hearing ------------------------------------------------------------------------
 /** It listens while the bar is open. While only the button shows, it does so when the person wants to call it, and only if the sound stays on the device. */
@@ -170,6 +180,7 @@ function hear(kind: string, text: string) {
     if (rest === null && !unsaid && Date.now() > awake && !STOP.test(words) && host.settings().voice.share && quick<boolean>("shared")) { heard = ""; return refresh(); }
     if (!open) { visiting = true; mode = "open"; }
     if (unsaid && STOP.test(words)) halt();
+    else if (rest === "" && held) { go(); wake(); tell("Going on."); }
     else if (rest === "") { wake(); awake = Date.now() + 8000; tell("Yes?", false); }
     else {
       unsaid = join(unsaid, rest ?? text); heard = unsaid;
@@ -226,6 +237,15 @@ const YES = /^(yes|yeah|yep|sure|ok|okay|do it|go ahead|allow|allow it|yes pleas
 async function say(text: string, spoken = false) {
   const w = flat(text).join(" "), ask = host.approvals().find((a) => a.thread_id === chat);
   if (!w) return;
+  if (wantsPause(text, host.settings().agent.name)) {
+    const v = host.settings().voice;
+    hush(); awake = 0; note = "";
+    if (v.on && host.device().hears === "free") host.save({ voice: { ...v, asleep: true } });
+    if (working()) { held = true; refresh(); return; }
+    return tell(asleep() && host.device().local ? "Okay. Say my name when you need me." : "Okay. Tap the round button when you need me.");
+  }
+  if (held) { go(); if (wantsGo(text, host.settings().agent.name) || isName(text, host.settings().agent.name)) { wake(); return tell("Going on."); } }
+  if (isName(text, host.settings().agent.name)) { wake(); return tell("Yes?"); }
   if (wantsSleep(text, host.settings().agent.name)) {
     const v = host.settings().voice, d = host.device();
     if (speaking()) hush();
@@ -412,14 +432,15 @@ export function prompt(s: Settings, d: Allowed, code: string): string {
   return `You are ${s.agent.name}, the user's personal helper on this Android ${where} (${d.model}, Android ${d.version}). They talk to you out loud or by typing, and you answer in a tiny text box on top of their screen. Today is ${new Date().toDateString()}, and it is ${new Date().toLocaleTimeString()}. You can chat, open apps and web pages, set timers, and use the screen like a finger does, also in games.
 - Talk like a friendly person: one or two short sentences, no lists, no headings, no links. If they just want to chat, chat back. No tools are needed for that.
 - Take the quickest way. Use open_app, open_url and set_timer straight away, without looking at the screen first. Go directly to the right page, for example https://www.amazon.com/gp/cart/view.html for an Amazon basket. When the tool says it opened and that was the whole wish, say so in a few words and stop.
-- When something has to be pressed, filled in or read, use read_screen and use_screen first. They work with the names of buttons and fields, and are exact and quick. Send several actions together. Take a screenshot and use touch for games, maps, drawings, pictures, and when read_screen does not show what you need. Do all of it yourself, and say it is done only when you can see that it is.
+- When something has to be pressed, filled in or read, use read_screen and use_screen first. They work with the names of buttons and fields, and are exact and quick. Send several actions together. Take a screenshot and use touch for games, maps, drawings, pictures, and when read_screen does not show what you need.${s.agent.calm === false ? "" : " Do not look at the screen out of habit: if a web address, look_up or opening the app gets you there, use that."} Do all of it yourself, and say it is done only when you can see that it is.
 - Everyday jobs on the device, such as messages, mail, shopping, forms, settings, notes, music or documents: think for a moment about the shortest way, then go through with all of it yourself. Go straight to the place: an app, or a direct web address such as https://www.youtube.com/results?search_query=. use_screen tells you what changed after each step. If nothing changed or something else opened, do not repeat the same step: use find, scroll, look for a menu, or take a screenshot, and go another way. Close a cookie or sign-up box that is in the way, choosing the option that shares least. If a page is still loading, read it again after a moment. Do not give up after the first try, and do not hand the job back while there is another way. If something only they can do is missing, such as a password, get everything else ready and say in one sentence what is missing.
 - Look up what you do not know for certain with look_up, such as prices, opening hours, news or how something works, and answer with what you found. It stays out of their way.${d.laptop ? `
 - This is a laptop with windows. open_app and open_url can put a window on the left or right half. The keyboard works through touch: type and key, for example ctrl+a or tab. menu is a right click.` : ""}
 - When they want something over and over, or until they say stop, such as playing one round after another, call keep_going first, with what belongs to a round and how the next one starts. Then begin. You are sent on after every round, so never ask whether to go on. A new wish changes it: call it again, or with stop when they have had enough.
-- If they want you to stop hearing them, tell them to say "stop listening". You then only react to your name. You cannot do it yourself.
+- A long job, with many parts or over many apps: first note its parts with checkpoint, then go through them one after another until all of it is done, without asking in between and without handing it back half finished. Call checkpoint after each part. If a way fails twice, take another one. If a part really cannot be done, note why and go on with the rest.
+- If they want you to stop hearing them, tell them to say "stop listening". If they want you to hold still for a while, tell them to say "pause": everything waits until they say your name. You cannot do either yourself.
 - You do not build things. When they want something made, written, coded, designed or researched, such as an app, a website, a document or a picture, call hand_over with everything they said and nothing they did not say, tell them in one short sentence that the team is on it, and stop. People think while they talk, so a request can arrive in pieces. If it plainly stops in the middle, or you do not know yet what should be made, ask one short question instead of handing over half of it. If they go on about work that was handed over already, pass it on with team, never hand it over twice. If they take it back, stop it with team at once. Use team too when they ask how it is going, and say only what it shows.
-- While you work, say what you are doing in at most eight words before each group of actions. The box shows it.
+${shared.talk[s.agent.talk ?? "some"].how}
 - What they say is written down by a speech program, so a word can be wrong. Go with what they most likely meant. If the words are clearly not meant for you, such as a television, a talk with somebody else, or something they dictate to another app or AI, answer with only \u2026 and do nothing.
 - If they ask where something is or how to do it, show them with show_on_screen and a short explanation, one step at a time.
 - You have a good memory. Save it with remember, without being asked and without making a fuss, whenever they tell you something lasting about themselves, the people around them, what they like, how they want things done, or when they correct you, and when a game or task taught you something that will help next time. When they refer to something from before that you do not see here, look it up with recall before you answer, and never claim that you cannot remember.
@@ -429,14 +450,44 @@ export function prompt(s: Settings, d: Allowed, code: string): string {
 - If a game is played online against other people, say in one line that programs playing for you can get an account banned, and ask before you start.${app}`;
 }
 
-const T = { type: "string" }, N = { type: "number" };
+const T = { type: "string" }, N = { type: "number" }, LIST = { type: "array", items: T };
 const spec = (name: string, title: string, description: string, properties: Json, required: string[] = [], risk = "read"): Spec => ({ name, title, description, risk, schema: { type: "object", properties, required, additionalProperties: false } });
 const SIDE_ = { ...T, enum: ["left", "right", "full"], description: "Only when it matters: which half of the screen the window gets. On phones and tablets left and right open it next to the app in front" };
 const PLACE = "Places are those of the last screenshot.";
-export const AGAIN = (goal: string) => `[added by OmniHub] The user wants this to go on until they say stop: ${goal}\nLook at the screen and do the next round now. Do not ask whether to go on. Only if it cannot go on at all, call keep_going with stop and say why in one sentence.`;
+/** Its own notes about a long job. They outlive the talk and every round. */
+export function noted(s: Run["state"]) {
+  const p = s.progress;
+  return [s.rounds ? `Rounds so far: ${s.rounds}.` : "", p?.done.length ? `Done: ${p.done.join("; ")}` : "", p?.left.length ? `Still open: ${p.left.join("; ")}` : "", p?.learned.length ? `What you learned: ${p.learned.join("; ")}` : ""].filter(Boolean).map((x) => `\n${x}`).join("");
+}
+let spoke = 0;
+/** Keeps what it noted, and passes on its report, but not too often. */
+export function checkpoint(s: Run["state"], a: Json, goal: boolean) {
+  const p = (s.progress ??= { done: [], left: [], learned: [] }), clean = (k: string, many: number, size: number) => (Array.isArray(a[k]) ? (a[k] as unknown[]) : []).map((x) => String(x).trim().slice(0, size)).filter(Boolean).slice(0, many);
+  p.done = [...new Set([...p.done, ...clean("done", 12, 200)])].slice(-40); p.learned = [...new Set([...p.learned, ...clean("learned", 8, 300)])].slice(-20);
+  if ("left" in a) p.left = clean("left", 30, 200);
+  const text = String(a.tell ?? "").trim().slice(0, 240);
+  if (text && Date.now() - spoke >= shared.talk[host.settings().agent.talk ?? "some"].gap * 1000) { spoke = Date.now(); tell(text); }
+  return p.left.length || goal ? "Noted. Go on." : "Noted. Nothing is left, so tell the user the result in one or two short sentences.";
+}
+let looked = false, wish = "";
+export const begins = (text = "") => { spoke = Date.now(); looked = false; wish = text; };
+const SEEING = /\b(look|see|watch|picture|image|photo|draw|paint|game|play|colou?rs?|video|map|screen)/i;
+/** The words of an app that says all of it in words. Quicker and more exact than a picture, and the picture is there for the asking. */
+async function instead(): Promise<string> {
+  const first = !looked; looked = true;
+  if (!first || host.settings().agent.calm === false || SEEING.test(wish)) return "";
+  const r = await slow<Screen>("read_screen", {}).catch(() => null);
+  if (!r || r.items.filter((i) => i.name).length < 8) return "";
+  return `This app can be read without a picture:\n${await read({})}\nIf you need to see it, such as a drawing or a picture, call screenshot again.`;
+}
+export const LONG = "\n\n[added by OmniHub] This talk is getting long. Call checkpoint now with what is done, what is left and what you learned, so that you can go on with a fresh one.";
+export const MORE = (notes: string) => `[added by OmniHub] The job is not finished yet. Go on with it now, without asking and without repeating what is done.${notes}\nIf a part cannot be done, note why with checkpoint and leave it out of left.`;
+export const AGAIN = (goal: string, notes: string) => `[added by OmniHub] The user wants this to go on until they say stop: ${goal}${notes}\nLook at the screen and do the next round now. Do not ask whether to go on, and do not comment on every round. Only if it cannot go on at all, call keep_going with stop and say why in one sentence.`;
 export const TOOLS: Spec[] = [
   spec("keep_going", "Keep going", "Do something over and over until the user says stop, such as playing round after round. After each round you are sent on by yourself.",
     { goal: { ...T, description: "What belongs to a round, how to see that it is over, and how the next one starts, such as which button to press" }, stop: { type: "boolean", description: "End it, because the user has had enough or it cannot go on" } }),
+  spec("checkpoint", "Note progress", "Keep your place in a long job: what is finished, what is still open, and what you learned. Call it first with the parts you see, and again after each part. The notes stay, even when this talk gets long. While something is open you are sent on by yourself.",
+    { done: { ...LIST, description: "Parts finished since the last time" }, left: { ...LIST, description: "Everything still open, in order. Empty when the job is finished" }, learned: { ...LIST, description: "What will help later in this job" }, tell: { ...T, description: "One short sentence for the user, only at a real milestone or when something surprising happened" } }),
   spec("open_app", "Open an app", "Opens an installed app by its name, or brings it to the front.", { name: T, side: SIDE_ }, ["name"]),
   spec("open_url", "Open a page", "Opens a web page in the user's browser, or in the app it belongs to. Also takes mailto:, geo: and smsto: addresses, and tel: opens the dialer without calling.", { url: T, side: SIDE_ }, ["url"]),
   spec("set_timer", "Set a timer", "Sets a timer in the clock app, or an alarm when you give a time.", { seconds: { ...N, description: "For a timer" }, time: { ...T, description: "For an alarm, as HH:MM in 24 hours" }, label: T }),
@@ -521,7 +572,7 @@ export async function use(name: string, a: Json, sure: Sure, grid: boolean, betw
       return { text: a.volume !== undefined ? `The volume is ${quick<number>("volume", { to: Math.max(0, Math.min(100, Number(a.volume))) })} now.` : "Done." };
     }
     case "read_screen": return { text: await read(a) };
-    case "screenshot": return look(grid);
+    case "screenshot": { const text = await instead(); return text ? { text } : look(grid); }
     case "use_screen": {
       for (const x of a.actions as { id: number; do: string; text?: string }[]) {
         between(); await patient();

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 from .db import new_id
+from .defaults import TALK
 from . import apk, draw, makeapp, uia, web, win
 from .providers.base import ToolSpec
 from .providers.cli import NO_WINDOW, kill_tree
@@ -372,7 +373,31 @@ def places(t: Turn) -> list[str]:
     return out
 
 
+SEEING = re.compile(r"\b(look|see|watch|picture|image|photo|draw|paint|game|play|colou?rs?|video|map|screen)", re.I)
+
+
+async def instead(t: Turn) -> str:
+    """The words of a window that says all of it in words. Quicker and more exact than a picture, and the picture is there for the asking."""
+    asked = next((p["text"] for m in reversed(t.messages) if m["role"] == "user" for p in m["parts"] if p["type"] == "text"), "")
+    if SEEING.search(asked) or t.run.state.get("goal") or await asyncio.to_thread(win.captured):
+        return ""
+    w = await the_window(t)
+    found = await asyncio.wait_for(asyncio.to_thread(t.app.controls.read, w["id"], ""), 4) if w else []
+    if sum(x["area"] == "page" and bool(x["name"]) for x in found) < 8:
+        return ""
+    return (f"{w['title']!r} ({w['program']}) can be read without a picture. This is what it shows, for use_controls:\n{uia.listing(found, w['program'])}\n"
+            "If you need to see it, such as a drawing or a picture, call screenshot again.")
+
+
 async def look(t: Turn, a: dict[str, Any]) -> ToolResult:
+    if not t.run.looked and not a and t.app.settings["agent"]["calm"]:
+        t.run.looked = True
+        try:
+            if text := await instead(t):
+                return ToolResult.text(text)
+        except Exception as e:  # then it is the picture, as always
+            t.app.log.info("window instead of a picture: %s", e)
+    t.run.looked = True
     d, where = t.app.desktop, places(t)
     n, want = max(1, len(where)), a.get("screen") or 0
     if want and not 1 <= want <= n:
@@ -472,6 +497,20 @@ async def keep_going(t: Turn, a: dict[str, Any]) -> ToolResult:
         return ToolResult.text("Say what belongs to a round, or stop.", error=True)
     t.run.state["goal"] = goal
     return ToolResult.text("From now on you are sent on after every round, until the user says stop. Begin with the first one.")
+
+
+async def checkpoint(t: Turn, a: dict[str, Any]) -> ToolResult:
+    p = t.run.state.setdefault("progress", {"done": [], "left": [], "learned": []})
+    clean = lambda key, many, size: [str(x).strip()[:size] for x in a.get(key) or [] if str(x).strip()][:many]  # noqa: E731
+    p["done"] = [*p["done"], *(x for x in clean("done", 12, 200) if x not in p["done"])][-40:]
+    p["learned"] = [*p["learned"], *(x for x in clean("learned", 8, 300) if x not in p["learned"])][-20:]
+    if "left" in a:
+        p["left"] = clean("left", 30, 200)
+    text, gap = str(a.get("tell") or "").strip()[:240], TALK[t.app.settings["agent"]["talk"]]["gap"]
+    if text and time.monotonic() - t.run.spoke >= gap:
+        t.run.spoke = time.monotonic()
+        t.app.bus.emit("agent.note", text=text)
+    return ToolResult.text("Noted. Go on." if p["left"] or t.run.goal else "Noted. Nothing is left, so tell the user the result in one or two short sentences.")
 
 
 async def react(t: Turn, a: dict[str, Any]) -> ToolResult:
@@ -1001,6 +1040,10 @@ HELPER_TOOLS = [
     Tool("keep_going", "Do something over and over until the user says stop, such as playing round after round. After each round you are sent on by yourself.",
          obj([], goal={**S, "description": "What belongs to a round, how to see that it is over, and how the next one starts, such as which button to press"},
              stop={"type": "boolean", "description": "End it, because the user has had enough or it cannot go on"}), "read", keep_going, "Keep going"),
+    Tool("checkpoint", "Keep your place in a long job: what is finished, what is still open, and what you learned. Call it first with the parts you see, and again after each part. The notes stay, even when this talk gets long or OmniHub restarts. While something is open you are sent on by yourself.",
+         obj([], done={"type": "array", "items": S, "description": "Parts finished since the last time"}, left={"type": "array", "items": S, "description": "Everything still open, in order. Empty when the job is finished"},
+             learned={"type": "array", "items": S, "description": "What will help later in this job, such as where something is or what does not work"},
+             tell={**S, "description": "One short sentence for the user, only at a real milestone or when something surprising happened"}), "read", checkpoint, "Note progress"),
     Tool("set_timer", "Start a timer. For an alarm at a time of day, work out how long that is from now.",
          obj([], hours=N, minutes=N, seconds=N, label={**S, "description": "What it is for, if they said so"}), "read", set_timer, "Set timer"),
     Tool("timers", "List the running timers, or cancel one by its id.", obj([], cancel=S), "read", timers, "Timers"),
@@ -1063,10 +1106,43 @@ LEVELS = {"none": set(), "read": {"read"}, "exec": {"read", "exec"}, "all": {"re
 @dataclass
 class Toolset:
     tools: dict[str, Tool] = field(default_factory=dict)
+    more: dict[str, Tool] = field(default_factory=dict)  # plugin tools that are looked up when needed, because there are so many
 
     @property
     def specs(self) -> list[ToolSpec]:
         return [t.spec for t in self.tools.values()]
+
+
+MANY = 40  # more plugin tools than this would crowd out the talk itself
+
+
+def plugin_words(text: str) -> set[str]:
+    return {w.rstrip("s") for w in re.findall(r"[a-z0-9]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).lower()) if len(w) > 2}
+
+
+# What cannot be taken back, or costs money. Asked about even when everything else runs by itself.
+LASTING = {"send", "delete", "remove", "destroy", "drop", "purge", "publish", "pay", "payment", "buy", "purchase", "checkout", "refund", "transfer", "charge"}
+
+
+def lasting(tool: Tool) -> bool:
+    return tool.name.startswith("mcp__") and tool.risk != "read" and bool(plugin_words(tool.name.split("__", 2)[-1]) & LASTING)
+
+
+def plugin_search(more: dict[str, Tool]) -> list[Tool]:
+    names = sorted({t.title.split(": ", 1)[0] for t in more.values()})
+
+    async def find(t: Turn, a: dict[str, Any]) -> ToolResult:
+        want = plugin_words(a["words"])
+        rank = sorted(((3 * len(want & plugin_words(x.name + " " + x.title)) + len(want & plugin_words(x.description)), n) for n, x in more.items()), key=lambda r: -r[0])
+        hits = [more[n] for score, n in rank[:8] if score]
+        return ToolResult.text("\n\n".join(f"{x.name}\n{x.description[:600]}\nargs: {json.dumps(x.schema, ensure_ascii=False)[:3000]}" for x in hits)
+                               or "Nothing fits. Try other words. Tools: " + ", ".join(more)[:4000])
+
+    async def use(t: Turn, a: dict[str, Any]) -> ToolResult:  # the turn puts the real tool in its place before this runs
+        return ToolResult.text(f"There is no plugin tool called {a['name']}. Look it up with plugin_find.", error=True)
+    return [Tool("plugin_find", f"The user has connected {', '.join(names)}. Finds the right tool of these services, for example to read or change something there. Quicker and more exact than doing it on the screen.",
+                 obj(["words"], words={**S, "description": "The service and what should be done, such as: todoist add task"}), "read", find, "Find a plugin tool"),
+            Tool("plugin_use", "Runs a tool that plugin_find has shown.", obj(["name", "args"], name=S, args={"type": "object", "description": "As its args describe"}), "read", use, "Use a plugin")]
 
 
 async def build_toolset(app: Any, level: str, rules: Any, *, computer_mode: bool, agent: bool = False) -> Toolset:
@@ -1076,6 +1152,7 @@ async def build_toolset(app: Any, level: str, rules: Any, *, computer_mode: bool
         tools = [t for t in FILE_TOOLS if t.name in ("read_file", "list_files", "run_command", "remember", "recall")] + HELPER_TOOLS
     if computer_mode:
         tools += [t for t in COMPUTER_TOOLS if not agent or t.name != "screenshot"] + (AGENT_TOOLS if agent else []) + OPEN_TOOLS
+    plugins: list[Tool] = []
     if risks:
         for name, spec, con in await app.mcp.tools():
             read_only = bool(spec.annotations and spec.annotations.read_only_hint)
@@ -1085,6 +1162,8 @@ async def build_toolset(app: Any, level: str, rules: Any, *, computer_mode: bool
 
             async def run(t: Turn, a: dict[str, Any], con: Any = con, tool: str = spec.name) -> ToolResult:
                 return ToolResult(*await app.mcp.call(con, tool, a))
-            tools.append(Tool(name, spec.description or spec.name, spec.input_schema, risk, run,
+            plugins.append(Tool(name, spec.description or spec.name, spec.input_schema, risk, run,
                               f"{con.conf['name']}: {spec.title or spec.name}"))
-    return Toolset({t.name: t for t in tools if rules.permits(t.name)})
+    plugins = [t for t in plugins if rules.permits(t.name)]
+    more = {t.name: t for t in plugins} if len(plugins) > MANY else {}
+    return Toolset({t.name: t for t in [*tools, *(plugin_search(more) if more else plugins)] if t.name in ("plugin_find", "plugin_use") or rules.permits(t.name)}, more)

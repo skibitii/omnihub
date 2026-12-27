@@ -143,7 +143,10 @@
    "onboarded": false,
    "allow_lan": false,
    "permission": "risky",
-   "file_access": "workspace"
+   "file_access": "workspace",
+   "enter": true,
+   "notify": true,
+   "awake": true
   },
   "limits": {
    "max_tokens_per_run": 2000000,
@@ -175,7 +178,11 @@
    "instructions": "",
    "name": "Omni",
    "sounds": [],
-   "hear": true
+   "hear": true,
+   "talk": "some",
+   "think": "auto",
+   "calm": true,
+   "hat": true
   },
   "voice": {
    "on": false,
@@ -576,6 +583,551 @@
  "skip": "embed|audio|tts|whisper|image|realtime|moderation|transcribe|search|orchestrator|dall|sora|veo|live|gpt-[\\d.]+-(pro|cyber)|rosalind|(^|/)o\\d+-pro|deep-research",
  "build": "\\b(build|make|create|implement|develop|code|program|refactor|rewrite|fix|debug|add|convert|design|generate|set ?up|improve|update|upgrade|change|finish|continue|merge|combine|test|work on|get .{1,40} working)\\b",
  "asking": "^\\W*(so |and |hey |ok(ay)? |well )*(how|what|whats|why|who|when|where|which|is|are|was|were|do|does|did|has|have|should|tell me|explain|describe|summari[sz]e|write|list|compare|translate|give me)\\b",
+ "plugins": {
+  "groups": [
+   "Search and knowledge",
+   "Tasks and notes",
+   "Files and design",
+   "Travel, food and shopping",
+   "Websites and business",
+   "Coding",
+   "On this PC"
+  ],
+  "list": [
+   {
+    "name": "Exa web search",
+    "group": "Search and knowledge",
+    "about": "Searches the web and reads pages.",
+    "transport": "http",
+    "url": "https://mcp.exa.ai/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Hugging Face",
+    "group": "Search and knowledge",
+    "about": "Finds AI models, data sets and apps.",
+    "transport": "http",
+    "url": "https://huggingface.co/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Open Targets",
+    "group": "Search and knowledge",
+    "about": "Research data about genes, diseases and medicines.",
+    "transport": "http",
+    "url": "https://mcp.platform.opentargets.org/mcp",
+    "sign": ""
+   },
+   {
+    "name": "CoinGecko",
+    "group": "Search and knowledge",
+    "about": "Prices and facts about cryptocurrencies.",
+    "transport": "http",
+    "url": "https://mcp.api.coingecko.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Readwise",
+    "group": "Search and knowledge",
+    "about": "Your saved articles and highlights.",
+    "transport": "http",
+    "url": "https://mcp2.readwise.io/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Raindrop",
+    "group": "Search and knowledge",
+    "about": "Your bookmarks.",
+    "transport": "http",
+    "url": "https://api.raindrop.io/rest/v2/ai/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Notion",
+    "group": "Tasks and notes",
+    "about": "Reads and writes your pages and databases.",
+    "transport": "http",
+    "url": "https://mcp.notion.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Todoist",
+    "group": "Tasks and notes",
+    "about": "Your to-do lists.",
+    "transport": "http",
+    "url": "https://ai.todoist.net/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "TickTick",
+    "group": "Tasks and notes",
+    "about": "Your tasks and habits.",
+    "transport": "http",
+    "url": "https://mcp.ticktick.com",
+    "sign": "browser"
+   },
+   {
+    "name": "Linear",
+    "group": "Tasks and notes",
+    "about": "Issues and projects.",
+    "transport": "http",
+    "url": "https://mcp.linear.app/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Jira and Confluence",
+    "group": "Tasks and notes",
+    "about": "Work items and pages from Atlassian.",
+    "transport": "http",
+    "url": "https://mcp.atlassian.com/v1/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "ClickUp",
+    "group": "Tasks and notes",
+    "about": "Tasks, documents and goals.",
+    "transport": "http",
+    "url": "https://mcp.clickup.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "monday.com",
+    "group": "Tasks and notes",
+    "about": "Boards and items.",
+    "transport": "http",
+    "url": "https://mcp.monday.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Airtable",
+    "group": "Tasks and notes",
+    "about": "Your bases and records.",
+    "transport": "http",
+    "url": "https://mcp.airtable.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Calendly",
+    "group": "Tasks and notes",
+    "about": "Your meetings and booking pages.",
+    "transport": "http",
+    "url": "https://mcp.calendly.com",
+    "sign": "browser"
+   },
+   {
+    "name": "Cal.com",
+    "group": "Tasks and notes",
+    "about": "Your bookings and free times.",
+    "transport": "http",
+    "url": "https://mcp.cal.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Granola",
+    "group": "Tasks and notes",
+    "about": "Notes from your meetings.",
+    "transport": "http",
+    "url": "https://mcp.granola.ai/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Fireflies",
+    "group": "Tasks and notes",
+    "about": "Transcripts of your meetings.",
+    "transport": "http",
+    "url": "https://api.fireflies.ai/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Excalidraw",
+    "group": "Files and design",
+    "about": "Draws sketches and diagrams.",
+    "transport": "http",
+    "url": "https://mcp.excalidraw.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Dropbox",
+    "group": "Files and design",
+    "about": "Finds and reads your files.",
+    "transport": "http",
+    "url": "https://mcp.dropbox.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Gamma",
+    "group": "Files and design",
+    "about": "Makes presentations and documents.",
+    "transport": "http",
+    "url": "https://mcp.gamma.app/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Miro",
+    "group": "Files and design",
+    "about": "Your whiteboards.",
+    "transport": "http",
+    "url": "https://mcp.miro.com",
+    "sign": "browser"
+   },
+   {
+    "name": "Mermaid Chart",
+    "group": "Files and design",
+    "about": "Makes flow charts and diagrams.",
+    "transport": "http",
+    "url": "https://mcp.mermaidchart.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Cloudinary",
+    "group": "Files and design",
+    "about": "Your pictures and videos.",
+    "transport": "http",
+    "url": "https://asset-management.mcp.cloudinary.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Replicate",
+    "group": "Files and design",
+    "about": "Runs AI models for pictures, video and sound. Replicate bills you for them.",
+    "transport": "http",
+    "url": "https://mcp.replicate.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Kiwi flights",
+    "group": "Travel, food and shopping",
+    "about": "Finds flights.",
+    "transport": "http",
+    "url": "https://mcp.kiwi.com",
+    "sign": ""
+   },
+   {
+    "name": "trivago",
+    "group": "Travel, food and shopping",
+    "about": "Finds hotels and compares their prices.",
+    "transport": "http",
+    "url": "https://mcp.trivago.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Peek",
+    "group": "Travel, food and shopping",
+    "about": "Finds tours and things to do.",
+    "transport": "http",
+    "url": "https://mcp.peek.com",
+    "sign": ""
+   },
+   {
+    "name": "Instacart",
+    "group": "Travel, food and shopping",
+    "about": "Turns recipes into shopping lists.",
+    "transport": "http",
+    "url": "https://mcp.instacart.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Zapier",
+    "group": "Websites and business",
+    "about": "Connects thousands of other apps through your Zapier account.",
+    "transport": "http",
+    "url": "https://mcp.zapier.com/api/v1/connect",
+    "sign": "browser"
+   },
+   {
+    "name": "Wix",
+    "group": "Websites and business",
+    "about": "Your Wix websites.",
+    "transport": "http",
+    "url": "https://mcp.wix.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Webflow",
+    "group": "Websites and business",
+    "about": "Your Webflow websites.",
+    "transport": "http",
+    "url": "https://mcp.webflow.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Buffer",
+    "group": "Websites and business",
+    "about": "Plans posts for your social media.",
+    "transport": "http",
+    "url": "https://mcp.buffer.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Klaviyo",
+    "group": "Websites and business",
+    "about": "Email campaigns and their results.",
+    "transport": "http",
+    "url": "https://mcp.klaviyo.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Intercom",
+    "group": "Websites and business",
+    "about": "Talks with your customers.",
+    "transport": "http",
+    "url": "https://mcp.intercom.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Find a Domain",
+    "group": "Websites and business",
+    "about": "Checks whether a web address is still free.",
+    "transport": "http",
+    "url": "https://api.findadomain.dev/mcp",
+    "sign": ""
+   },
+   {
+    "name": "GitHub",
+    "group": "Coding",
+    "about": "Your code, issues and pull requests.",
+    "transport": "http",
+    "url": "https://api.githubcopilot.com/mcp/",
+    "sign": "key"
+   },
+   {
+    "name": "Context7",
+    "group": "Coding",
+    "about": "Current instructions for thousands of code libraries.",
+    "transport": "http",
+    "url": "https://mcp.context7.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "DeepWiki",
+    "group": "Coding",
+    "about": "Explains any public project on GitHub.",
+    "transport": "http",
+    "url": "https://mcp.deepwiki.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Code search",
+    "group": "Coding",
+    "about": "Finds examples in a million public projects.",
+    "transport": "http",
+    "url": "https://mcp.grep.app",
+    "sign": ""
+   },
+   {
+    "name": "GitMCP",
+    "group": "Coding",
+    "about": "Reads the instructions of public GitHub projects.",
+    "transport": "http",
+    "url": "https://gitmcp.io/docs",
+    "sign": ""
+   },
+   {
+    "name": "Microsoft Learn",
+    "group": "Coding",
+    "about": "Microsoft's official instructions.",
+    "transport": "http",
+    "url": "https://learn.microsoft.com/api/mcp",
+    "sign": ""
+   },
+   {
+    "name": "OpenAI docs",
+    "group": "Coding",
+    "about": "OpenAI's official instructions.",
+    "transport": "http",
+    "url": "https://developers.openai.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "AWS docs",
+    "group": "Coding",
+    "about": "Amazon's official cloud instructions.",
+    "transport": "http",
+    "url": "https://knowledge-mcp.global.api.aws",
+    "sign": ""
+   },
+   {
+    "name": "Cloudflare docs",
+    "group": "Coding",
+    "about": "Cloudflare's official instructions.",
+    "transport": "http",
+    "url": "https://docs.mcp.cloudflare.com/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Svelte",
+    "group": "Coding",
+    "about": "Instructions and checks for Svelte.",
+    "transport": "http",
+    "url": "https://mcp.svelte.dev/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Astro",
+    "group": "Coding",
+    "about": "Instructions for Astro websites.",
+    "transport": "http",
+    "url": "https://mcp.docs.astro.build/mcp",
+    "sign": ""
+   },
+   {
+    "name": "Cloudflare",
+    "group": "Coding",
+    "about": "Your Cloudflare projects.",
+    "transport": "http",
+    "url": "https://bindings.mcp.cloudflare.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Netlify",
+    "group": "Coding",
+    "about": "Puts websites online.",
+    "transport": "http",
+    "url": "https://netlify-mcp.netlify.app/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Railway",
+    "group": "Coding",
+    "about": "Runs your servers.",
+    "transport": "http",
+    "url": "https://mcp.railway.com",
+    "sign": "browser"
+   },
+   {
+    "name": "Supabase",
+    "group": "Coding",
+    "about": "Your databases and sign-ins.",
+    "transport": "http",
+    "url": "https://mcp.supabase.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Neon",
+    "group": "Coding",
+    "about": "Your Postgres databases.",
+    "transport": "http",
+    "url": "https://mcp.neon.tech/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Prisma",
+    "group": "Coding",
+    "about": "Your Prisma databases.",
+    "transport": "http",
+    "url": "https://mcp.prisma.io/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Sentry",
+    "group": "Coding",
+    "about": "Errors in your apps.",
+    "transport": "http",
+    "url": "https://mcp.sentry.dev/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "PostHog",
+    "group": "Coding",
+    "about": "How people use your apps.",
+    "transport": "http",
+    "url": "https://mcp.posthog.com/mcp",
+    "sign": "browser"
+   },
+   {
+    "name": "Browser automation",
+    "group": "On this PC",
+    "about": "Opens pages, clicks and fills in forms in a separate browser (Playwright).",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "@playwright/mcp@latest"
+    ],
+    "sign": ""
+   },
+   {
+    "name": "Chrome tools",
+    "group": "On this PC",
+    "about": "Tests web pages in Chrome and finds what makes them slow.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "chrome-devtools-mcp@latest"
+    ],
+    "sign": ""
+   },
+   {
+    "name": "Files",
+    "group": "On this PC",
+    "about": "Extra file tools, limited to the workspace folder.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "@modelcontextprotocol/server-filesystem",
+     "{workspace}"
+    ],
+    "sign": ""
+   },
+   {
+    "name": "Knowledge graph",
+    "group": "On this PC",
+    "about": "A structured memory your AIs can ask.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "@modelcontextprotocol/server-memory"
+    ],
+    "sign": ""
+   },
+   {
+    "name": "Step by step thinking",
+    "group": "On this PC",
+    "about": "Helps an AI split hard problems into steps.",
+    "transport": "stdio",
+    "command": "npx",
+    "args": [
+     "-y",
+     "@modelcontextprotocol/server-sequential-thinking"
+    ],
+    "sign": ""
+   }
+  ],
+  "lasting": [
+   "buy",
+   "charge",
+   "checkout",
+   "delete",
+   "destroy",
+   "drop",
+   "pay",
+   "payment",
+   "publish",
+   "purchase",
+   "purge",
+   "refund",
+   "remove",
+   "send",
+   "transfer"
+  ]
+ },
+ "talk": {
+  "quiet": {
+   "gap": 900,
+   "how": "- While you work, stay silent. Speak only with the result at the end, when you need something from them, or when they talk to you. Then always answer."
+  },
+  "some": {
+   "gap": 240,
+   "how": "- Do the work, do not narrate it. For a short job say nothing until it is done. In a long one say one short sentence when you begin, and after that only at real milestones, with tell in checkpoint. When they talk to you, always answer."
+  },
+  "much": {
+   "gap": 60,
+   "how": "- While you work, say what you are doing in at most eight words before each group of actions. The box shows it."
+  }
+ },
  "efforts": {
   "deliberate": "medium",
   "balanced": "low",

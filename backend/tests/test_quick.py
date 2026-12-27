@@ -336,3 +336,29 @@ def test_a_short_wish_with_the_name_counts_as_a_call(tmp_path):
     ear.complete = lambda t: t == "open steam"  # so it is answered before the sentence has ended
     assert [e["text"] for e, _ in talk(ear, (1.5, True), (1.5, False)) if e["type"] == "said"] == ["open steam"]
     assert ear.ears.knows()["calls"] == 1
+
+
+async def test_reads_before_it_looks(kit, monkeypatch):
+    from omnihub import tools, uia
+    rows = [{"id": i, "kind": "button", "name": f"Button {i}", "area": "page", "rect": (0, 0, 9, 9)} for i in range(9)]
+
+    async def window(t, name="", *, stay=False):
+        return {"id": 1, "title": "Mail", "program": "mail"}
+    monkeypatch.setattr(tools, "the_window", window)
+    monkeypatch.setattr(tools.win, "captured", lambda: False)
+    monkeypatch.setattr(uia, "listing", lambda found, program: f"{len(found)} things")
+    here = {"mode": "overlay", "role": "omni"}
+
+    async def seen(text, id, calm=True, rows=rows):
+        app = kit.app or await kit.boot()
+        app.controls = type("Page", (Buttons,), {"read": lambda self, w, find="": rows})()
+        await app.save_settings({"agent": {**app.settings["agent"], "ready": True, "calm": calm}})
+        steps = iter([call("screenshot"), call("screenshot"), "Done."])
+        kit.mock.script = lambda req: next(steps)
+        n = len(kit.mock.requests)
+        await kit.settle(await kit.chat(text, id=id, **here))
+        return ["9 things" in str(r.messages[-1]) for r in kit.mock.requests[n + 1:n + 3]]
+    assert await seen("sort my mail", "a") == [True, False]  # words first, the picture when it asks again
+    assert await seen("what is in this picture", "b") == [False, False]
+    assert await seen("sort my mail", "c", calm=False) == [False, False]
+    assert await seen("sort my mail", "d", rows=rows[:3]) == [False, False]

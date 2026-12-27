@@ -4,6 +4,7 @@ import { attempt, call, connect, HERE, offered, PHONE, saveSettings, savePair, s
 import { useStore } from "../store";
 import { useAllowed } from "../ui/allowed";
 import { Mark, Row } from "../ui/kit";
+import { Before } from "./Account";
 import { ProviderList } from "./Providers";
 
 function Choice({ icon: Icon, title, about, main, onClick, disabled }: { icon: LucideIcon; title: string; about: string; main?: boolean; onClick: () => void; disabled?: boolean }) {
@@ -30,7 +31,7 @@ export function Welcome() {
   const { app, providers, providersLoading } = useStore();
   const [step, setStep] = useState(0);
   const ready = providers.filter((p) => p.ready && p.models.length && p.id !== "demo");
-  const g = app!.settings.general;
+  const g = app!.settings.general, known = app!.account?.state === "on"; // signed in: their chats are here, and maybe a PC of theirs does the work
   const done = (free: boolean, demo?: boolean) => saveSettings({ general: { ...g, onboarded: true, permission: free ? "bypass" : HERE ? "ask" : "risky", file_access: free ? "all" : "workspace", default_model: demo ? "demo/scripted" : g.default_model } });
   const head = "mt-6 text-balance text-[clamp(28px,4vw,38px)] font-semibold leading-tight tracking-[-.025em]";
   if (step) return (
@@ -57,10 +58,11 @@ export function Welcome() {
         <Mark size={52} />
         <h1 className={head}>Connect your AIs</h1>
         <p className="mb-8 mt-3 max-w-[58ch] text-[15px] text-dim">OmniHub puts them to work as one team. {ready.length ? `It already found ${ready.map((p) => p.name).join(" and ")}, so you can go on right away.` : HERE ? "Sign in with your ChatGPT account, or add another AI. One is enough, more work better together." : "Sign in with your ChatGPT account, use another AI, or run a free model on this PC. One is enough, more work better together."}</p>
+        <Before />
         <ProviderList brief />
       </div>
       <div className="sticky bottom-0 mt-auto border-t border-line bg-canvas py-4"><div className="mx-auto flex max-w-[680px] flex-wrap items-center gap-3 px-6">
-        <button className="btn btn-main h-10 px-5" disabled={!ready.length} onClick={() => setStep(1)}>{!ready.length && providersLoading ? <><Loader2 size={15} className="animate-spin" />Looking for AIs</> : "Continue"}</button>
+        <button className="btn btn-main h-10 px-5" disabled={!ready.length && !known} onClick={() => setStep(1)}>{!ready.length && !known && providersLoading ? <><Loader2 size={15} className="animate-spin" />Looking for AIs</> : "Continue"}</button>
         {HERE ? <button className="btn btn-bare h-10" onClick={() => setPlace(null)}>Use my PC instead</button> : <button className="btn btn-bare h-10" onClick={() => done(false, true)}>Look around with a demo model</button>}</div></div>
     </div>
   );

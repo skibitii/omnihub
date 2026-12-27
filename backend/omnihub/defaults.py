@@ -52,6 +52,12 @@ AGENT: dict[str, Any] = {"id": "omni", "name": "Omni Agent", "color": "#b8a0ff",
 SPEEDS = {"deliberate": {"delay": 0.35, "glide": 0.7, "effort": "medium"}, "balanced": {"delay": 0.08, "glide": 0.28, "effort": "low"},
           "fast": {"delay": 0.02, "glide": 0.0, "effort": "low"}}
 
+# How much the helper says while it works, and how many seconds lie between two reports of a long job.
+TALK = {"quiet": {"gap": 900, "how": "- While you work, stay silent. Speak only with the result at the end, when you need something from them, or when they talk to you. Then always answer."},
+        "some": {"gap": 240, "how": "- Do the work, do not narrate it. For a short job say nothing until it is done. In a long one say one short sentence when you begin, and after that only at real milestones, with tell in checkpoint. When they talk to you, always answer."},
+        "much": {"gap": 60, "how": "- While you work, say what you are doing in at most eight words before each group of actions. The box shows it."}}
+THINK = ("auto", "low", "medium", "high", "xhigh", "max")
+
 SETTINGS: dict[str, Any] = {
     "global_rules": {"prompt": "Be accurate and direct. If you are not sure, say so."},
     "roles": ROLES,
@@ -64,6 +70,8 @@ SETTINGS: dict[str, Any] = {
         "auto_update": True, "local_only": False, "default_model": "", "onboarded": False, "allow_lan": False,
         # Set by the choice on the first screen. Until then nothing risky happens without asking.
         "permission": "risky", "file_access": "workspace",
+        # Enter sends a message (otherwise Ctrl and Enter). A note when work is done and nobody is looking. The PC stays awake while something runs.
+        "enter": True, "notify": True, "awake": True,
     },
     "limits": {
         "max_tokens_per_run": 2_000_000, "max_cost_per_run": 5.0, "call_timeout_s": 900,
@@ -76,7 +84,9 @@ SETTINGS: dict[str, Any] = {
         "coord_space": {},
     },
     # Omni Agent. "ready" is the user's one-time OK to let it use the mouse and keyboard without asking at each step.
-    "agent": {"ready": False, "speed": "balanced", "model": "auto", "instructions": "", "name": "Omni", "sounds": [], "hear": True},
+    "agent": {"ready": False, "speed": "balanced", "model": "auto", "instructions": "", "name": "Omni", "sounds": [], "hear": True,
+              # How much it says while it works, how hard it thinks (auto: as the task needs), and whether it only looks at the screen when nothing else helps.
+              "talk": "some", "think": "auto", "calm": True, "hat": True},
     # "on": it listens as long as OmniHub runs. "call": it also comes when its name is called while its box is closed.
     # "asleep": the user said "stop listening". Until its name is called, nothing else counts.
     # "know_me": it learns the owner's voice as they talk. Once it knows it, other people and the television are ignored.

@@ -119,8 +119,11 @@ class Routines:
         self.task = self.app.job(self._steps(r))
         return f"{r['name']}: on it."
 
+    def busy(self) -> bool:
+        return bool(self.task and not self.task.done())
+
     def stop(self) -> bool:
-        if self.task and not self.task.done():
+        if self.busy():
             self.task.cancel()
             return True
         return False
@@ -129,6 +132,7 @@ class Routines:
         done = 0
         try:
             for s in r["steps"]:
+                await self.app.go.wait()
                 await self._step(s, r)
                 done += 1
             self.app.bus.emit("agent.note", text=f"{r['name']} is done." if r["steps"][-1]["do"] != "ask" else "")

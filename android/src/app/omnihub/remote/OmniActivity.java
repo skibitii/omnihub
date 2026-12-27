@@ -348,6 +348,7 @@ public class OmniActivity extends MainActivity {
             }
             case "exists": return file(a.getString("path")).exists();
             case "write": write(file(a.getString("path")), a.getString("text").getBytes(StandardCharsets.UTF_8)); return true;
+            case "bytes": write(file(a.getString("path")), Base64.decode(a.getString("data"), Base64.DEFAULT)); return true; // a finished app that came from one of their PCs
             case "delete": return wipe(file(a.getString("path")));
             case "load": { File f = new File(data(), name(a)); return f.isFile() ? read(f) : ""; }
             case "save": write(new File(data(), name(a)), a.getString("text").getBytes(StandardCharsets.UTF_8)); return true;
@@ -453,6 +454,19 @@ public class OmniActivity extends MainActivity {
     private void slow(int id, String what, JSONObject a) throws Exception {
         switch (what) {
             case "http": http(id, a); break;
+            case "derive": reply(id, "done", Locked.derive(a.getString("words"), a.getString("salt"), a.getInt("rounds"))); break;
+            case "seal": reply(id, "done", Locked.seal(a.getString("key"), a.getString("text"), a.getString("about"))); break;
+            case "unseal": reply(id, "done", Locked.unseal(a.getString("key"), a.getString("data"), a.getString("about"))); break;
+            case "keep": { // a backup goes where the person finds it
+                if (Build.VERSION.SDK_INT < 29) throw new IOException("Saving to Downloads needs Android 10 or later.");
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, a.getString("name"));
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream");
+                Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                try (OutputStream out = getContentResolver().openOutputStream(u)) { out.write(a.getString("text").getBytes(StandardCharsets.UTF_8)); }
+                reply(id, "done", true);
+                break;
+            }
             case "apps": reply(id, "done", apps()); break;
             case "read_screen": reply(id, "done", Helper.need().read(a.optString("find"), a.optString("window"), a.optBoolean("text"))); break;
             case "scroll": Helper.need().scroll(!a.optString("way").equals("up")); reply(id, "done", true); break;

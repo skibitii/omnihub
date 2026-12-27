@@ -10,7 +10,7 @@ type Panel = "changes" | "artifacts" | "activity";
 export type Section = "agent" | "chats" | "rooms" | "workspaces" | "memory" | "files";
 /** The voices OmniHub makes itself. They are downloaded once. */
 export interface OwnVoices { ready: boolean; share: number | null; size: number; error: string }
-export type SettingsTab = "models" | "team" | "workflows" | "rules" | "plugins" | "computer" | "limits" | "devices" | "data" | "freedom" | "voice";
+export type SettingsTab = "models" | "team" | "workflows" | "rules" | "plugins" | "computer" | "limits" | "devices" | "data" | "freedom" | "voice" | "helper" | "general";
 
 export interface Store {
   phase: "starting" | "ready" | "offline" | "pair"; app: AppState | null; providers: Provider[]; providersLoading: boolean;

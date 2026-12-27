@@ -6,7 +6,7 @@ export interface Bridge {
   pickFolder(): Promise<string | null>; pickFile(kind: "gguf" | "import"): Promise<string | null>; reveal(path: string): void;
   overlay(cmd: "show" | "peek" | "hide" | "toggle"): void; focusMain(): void; hotkeys(): Promise<Record<string, boolean>>; reloadHotkeys(): void;
   restart(): void; computer(active: boolean, agent?: boolean, screen?: number[]): void;
-  shown(): Promise<boolean>; onShown(fn: (on: boolean) => void): void; hush(on: boolean): void; onHush(fn: (on: boolean) => void): void; background(stay: boolean, startup: boolean): void;
+  shown(): Promise<boolean>; onShown(fn: (on: boolean) => void): void; hush(on: boolean): void; onHush(fn: (on: boolean) => void): void; background(stay: boolean, startup: boolean): void; awake(how: "" | "pc" | "screen"): void; notice(title: string, text: string): void;
   away(): Promise<number>; update(what: "check" | "get" | "hold" | "drop", quiet?: boolean): Promise<{ version: string; notes: string } | null>; onUpdate(fn: (share: number) => void): void;
   sent(): void; stage(show: boolean, pointer?: boolean): void; onPointer(fn: (x: number, y: number) => void): void;
   overlaySize(w: number, h: number): void; clickThrough(on: boolean): void; onOverlayFocus(fn: () => void): void;
@@ -88,16 +88,33 @@ export const saveSettings = (patch: Partial<Settings>) => attempt(call<Settings>
 
 export async function send(text: string, images: { media_type: string; data: string }[], config: ThreadConfig, workspace: string | null) {
   let id = st().threadId;
-  if (PHONE && !HERE) config = { ...config, device: "an Android phone, tablet or laptop paired with this Windows PC" };
+  const device = PHONE && !HERE ? "an Android phone, tablet or laptop paired with this Windows PC" : "";
+  config = { ...config, device };
   if (!id) {
     const t = await call<Thread>("POST", "/threads", { title: text.slice(0, 60), config, workspace_id: workspace });
     id = t.id;
     st().set({ threadId: id, messages: { ...st().messages, [id]: [] }, artifacts: { ...st().artifacts, [id]: [] } });
   }
-  else if (config.device) await patchThread(id, { device: config.device });
+  else if ((st().app?.threads.find((t) => t.id === id)?.config.device ?? "") !== device) await patchThread(id, { device });
   const { run_id } = await call<{ run_id: string }>("POST", `/threads/${id}/send`, { text, images });
   mine.add(run_id);
 }
+
+/** Writes to the AIs of another PC of the same person. */
+export async function sendFar(text: string, images: { media_type: string; data: string }[], config: ThreadConfig, pc: { id: string; name: string }) {
+  let id = st().threadId;
+  if (!id) {
+    id = (await call<Thread>("POST", "/threads", { title: text.slice(0, 60), config: { ...config, home: { ...pc, kind: "pc" }, place: pc.id }, workspace_id: st().app?.workspaces[0]?.id ?? null })).id;
+    st().set({ threadId: id, messages: { ...st().messages, [id]: [] }, artifacts: { ...st().artifacts, [id]: [] } });
+  }
+  await call("POST", "/far/send", { to: pc.id, thread: id, text, images, title: text.slice(0, 60), config: { mode: config.mode, role: config.role, pipeline: config.pipeline } });
+}
+/** A finished app that is still on the PC that made it. */
+export async function bring(f: AppFile, to: string, thread: string) {
+  const r = await attempt(call<{ path: string }>("POST", "/far/file", { to, thread, path: f.path }));
+  if (r) await installApp({ path: r.path, name: f.name, workspace_id: null });
+}
+export const tellFar = (thread: string, what: "answer" | "stop" | "forget", more: object = {}) => attempt(call("POST", `/far/${what}`, { thread, ...more }));
 
 // finished apps --------------------------------------------------------------
 export type { AppFile };
@@ -121,6 +138,11 @@ export async function installApp(f: { path: string; name: string; workspace_id: 
 }
 /** A run that this window started has ended: show or install what it made. */
 function finished(run: Run) {
+  const s = st().app?.settings.general;
+  if (window.omni && mine.has(run.id) && run.kind !== "overlay" && s?.notify !== false && ["done", "error", "awaiting_human"].includes(run.status)) {
+    const t = st().app!.threads.find((x) => x.id === run.thread_id)?.title ?? "Your chat";
+    window.omni.notice(run.status === "done" ? "Finished" : run.status === "error" ? "It could not finish" : "It needs your answer", t);
+  }
   if (run.status !== "done" || !mine.delete(run.id)) return;
   const files = new Map((st().messages[run.thread_id] ?? []).filter((m) => m.run_id === run.id).flatMap((m) => m.parts).flatMap((p) => (p.type === "tool" && p.file ? [[p.file.path, p.file] as const] : [])));
   const seen = run.state.pipeline?.stages.some((s) => s.human); // the person already looked at it and said yes

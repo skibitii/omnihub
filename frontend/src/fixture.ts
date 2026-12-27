@@ -22,7 +22,7 @@ export function loadFixture(which: string) {
     settings: { global_rules: {}, roles, model_rules: {}, pipelines: [pipeline], endpoints: [], prices: {}, general: { local_only: false, default_model: "claude-code/opus", onboarded: which !== "welcome", allow_lan: false, permission: "risky", file_access: "workspace" },
       limits: { max_tokens_per_run: 2e6, max_cost_per_run: 5, call_timeout_s: 900, retries: 2, max_steps: 60, shell_timeout_s: 180 },
       computer: { kill_hotkeys: ["ctrl+shift+esc", "ctrl+alt+end"], overlay_hotkey: "Control+Alt+Space", monitor: 1, max_edge: 1456, action_delay_ms: 80, overlay_fps: 4, overlay_max_edge: 1280, overlay_max_steps: 80, game_input: false, coord_space: {} },
-      agent: { ready: which !== "agent-new", speed: "balanced", model: "auto", instructions: "", name: "Jarvis", sounds: [], hear: true },
+      agent: { ready: which !== "agent-new", speed: "balanced", model: "auto", instructions: "", name: "Jarvis", sounds: [], hear: true, talk: "some", think: "auto", calm: true },
       voice: { on: false, asleep: false, language: "en", call: true, mic: "", tray: true, startup: false, know_me: true, share: true, speak: "off", speaker: "", rate: 1, character: true } },
     runs: which !== "build" && which !== "checkin" ? [] : [run],
     approvals: which === "build" ? [{ id: "a1", run_id: "r1", thread_id: "t1", role: "architect", tool: "run_command", title: "Run command", risk: "exec", args: { command: "npm install\nnpm test" } }] : [],

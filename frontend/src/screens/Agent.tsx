@@ -1,7 +1,8 @@
-import { MicOff, Play, Square, Trash2, X } from "lucide-react";
+import { question } from "../asking";
+import { MicOff, Pause, Play, Square, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { wantsSleep, wantsWake } from "../asleep";
-import { festive } from "../festive";
+import { isName, wantsGo, wantsPause, wantsSleep, wantsWake } from "../asleep";
+import { festive as season } from "../festive";
 import { Hat } from "../hat";
 import { AGENT_CONFIG, answer, attempt, call, HERE, killAll, openThread, saveAgent, saveVoice, tell } from "../api";
 import { OMNI, useStore } from "../store";
@@ -128,6 +129,7 @@ const left = (t: Timer) => { const n = Math.max(0, Math.ceil(t.ends - Date.now()
 export function Box() {
   const { app, threadId, messages, toasts, hands, marks, timers, aside } = useStore();
   const { agent, voice } = app!.settings;
+  const festive = () => agent.hat !== false && season();
   const [text, setText] = useState("");
   const [heard, setHeard] = useState("");
   const [note, setNote] = useState("");         // short words of its own, such as "Yes?"
@@ -166,7 +168,7 @@ export function Box() {
     ran.current = "";
     void speak(says || error || "");
   }, [working?.id]);
-  useEffect(() => { if (approvals.length && typeof approvals[0].args.button === "string") void speak(`Shall I press ${approvals[0].args.button}?`); }, [approvals[0]?.id]);
+  useEffect(() => { if (approvals.length && (typeof approvals[0].args.button === "string" || approvals[0].tool.startsWith("mcp__"))) void speak(question(approvals[0])); }, [approvals[0]?.id]);
   useEffect(() => { if (aside?.text) { setNote(aside.text); void speak(aside.text); if (!shown) { visiting.current = true; window.omni?.overlay("peek"); } } }, [aside?.id]);
   useEffect(() => { if (note) { const t = setTimeout(() => setNote(""), Math.max(8000, note.length * 75)); return () => clearTimeout(t); } }, [note]);
   useEffect(() => { // called by its name: it leaves again when it is done
@@ -185,11 +187,24 @@ export function Box() {
   }, []);
   useEffect(() => { if (voice.speak !== "off") { void headphones(); warm(); } else hush(); }, [voice.speak, voice.speaker]);
   useEffect(() => { window.omni?.background(voice.on && voice.call && voice.tray, voice.startup); }, [voice]);
+  const going = app!.settings.general.awake === false ? "" : app!.runs.some((r) => r.status === "running" && r.kind === "overlay") && !app!.paused ? "screen" : app!.runs.some((r) => r.status === "running") ? "pc" : "";
+  useEffect(() => { window.omni?.awake(going); }, [going]);
   useEffect(() => { if (!timers.length) return; const t = setInterval(() => tick((n) => n + 1), 500); return () => clearInterval(t); }, [timers.length]);
   useEffect(() => { for (const t of done) if (!rung.current.has(t.id)) { rung.current.add(t.id); chime(); setTimeout(() => void speak(`${t.label || "Timer"}: time is up.`), 2200); if (!shown) visiting.current = true; window.omni?.overlay("peek"); } }, [done.length]);
 
   const asleep = voice.on && !!voice.asleep;
+  const paused = !!app!.paused, rest = (on: boolean) => call<{ working: boolean }>("POST", "/agent/pause", { on }).catch(() => ({ working: false }));
+  const goOn = () => { void rest(false); if (asleep) void saveVoice({ asleep: false }); setNote("Going on."); };
   const say = async (t: string, spoken = false) => {
+    if (wantsPause(t, agent.name)) {
+      hush(); setQuiet(false);
+      const { working: busy } = await rest(true);
+      if (voice.on) void saveVoice({ asleep: true });
+      if (!busy) { const answer = voice.on ? "Okay. Say my name when you need me." : "Okay."; setNote(answer); void speak(answer); } else setNote("");
+      return;
+    }
+    if (paused) { if (wantsGo(t, agent.name) || isName(t, agent.name)) return goOn(); await rest(false); }
+    if (isName(t, agent.name)) { if (asleep) void saveVoice({ asleep: false }); return setNote("Yes?"); }
     if (wantsSleep(t, agent.name)) {
       hush(); setQuiet(false);
       const answer = !voice.on ? "I am not listening. The microphone is off." : voice.call ? "Okay. Say my name when you need me." : "Okay. Say my name while this box is open.";
@@ -215,7 +230,7 @@ export function Box() {
   handler.current = (h) => {
     if ((h.type === "partial" || h.type === "said") && echo(h.text, h.type === "said")) return setHeard("");
     if (h.type === "wake") { if (!shown) { visiting.current = true; setQuiet(true); } window.omni?.overlay("peek"); }
-    else if (h.type === "name") { setHeard(""); setNote("Yes?"); if (asleep) void saveVoice({ asleep: false }); }
+    else if (h.type === "name") { setHeard(""); if (paused) goOn(); else { setNote("Yes?"); if (asleep) void saveVoice({ asleep: false }); } }
     else if (h.type === "partial") { if (speaking()) hush(); setHeard(h.text); }
     else if (h.type === "nothing") setHeard("");
     else if (h.type === "said") { setHeard(""); void say(h.text, true); }
@@ -240,7 +255,7 @@ export function Box() {
   const go = () => { const t = text.trim(); if (!t) return; write(""); window.omni?.sent(); void say(t); };
   const key = (e: React.KeyboardEvent) => { if (e.key !== "Escape") return; if (text) write(""); else if (!working) window.omni?.overlay("hide"); };
 
-  const body = hands === "user" && !marks.length ? "You have the mouse. I'll go on when you let go." : note || (working || !quiet ? says : "");
+  const body = paused ? (voice.on && (shown || voice.call) ? `Paused. Say \u201c${agent.name}\u201d and I go on.` : "Paused. Press play and I go on.") : hands === "user" && !marks.length ? "You have the mouse. I'll go on when you let go." : note || (working || !quiet ? says : "");
   const thinking = !!working && !body, problem = !working && !body && !quiet ? error : null;
   return (
     <div className={cx("relative p-3", festive() && "pt-7")} style={roleStyle(OMNI.color)}>{festive() && <Hat />}<div ref={box} onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)} className="flex w-[320px] flex-col overflow-hidden rounded-[21px] border border-edge bg-canvas/95 shadow-pop">
@@ -252,6 +267,7 @@ export function Box() {
         {heard ? <p className="min-w-0 flex-1 truncate text-[13.5px] text-soft [direction:rtl] text-left" aria-live="polite"><bdi>{heard}</bdi></p>
           : <form className="min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); go(); }}><input ref={input} value={text} onChange={(e) => write(e.target.value)} onKeyDown={key} disabled={!talk || !agent.ready} aria-label={`Tell ${agent.name} what to do`}
             placeholder={!agent.ready ? agent.name : !talk ? "An agent is using your computer" : asleep ? `Say “${agent.name}” to wake me` : voice.on ? (other ? `In use by ${other} too. Say “${agent.name}” first` : "Listening") : "Ask for anything"} className="w-full bg-transparent text-[13.5px] outline-none placeholder:text-dim" /></form>}
+        {working?.kind === "overlay" && <button className="grid size-7 shrink-0 place-items-center rounded-full text-dim hover:bg-lift hover:text-ink" onClick={() => (paused ? goOn() : void rest(true))} aria-label={paused ? "Go on" : "Pause"} title={paused ? "Go on" : `Pause. You can also say "pause".`}>{paused ? <Play size={13} fill="currentColor" /> : <Pause size={13} fill="currentColor" />}</button>}
         {working ? <button className="grid size-7 shrink-0 place-items-center rounded-full text-bad hover:bg-lift" onClick={killAll} aria-label="Stop" title="Stop. You can also press Esc twice."><Square size={12} fill="currentColor" /></button>
           : <button className="grid size-7 shrink-0 place-items-center rounded-full text-dim hover:bg-lift hover:text-ink" title="Close" aria-label="Close" onClick={() => window.omni?.overlay("hide")}><X size={15} /></button>}
       </div>
@@ -290,9 +306,9 @@ function Drawing({ m }: { m: Drawn }) {
 
 /** A see-through layer over the screen: who has control, where it clicks, and what it points at. */
 export function Stage() {
-  const { hands, marks, clicks } = useStore();
+  const { hands, marks, clicks, app } = useStore();
   const ring = useRef<HTMLSpanElement>(null);
-  const on = hands === "agent";
+  const on = hands === "agent" && !app?.paused;
   useEffect(() => { window.omni?.onPointer((x, y) => { if (ring.current) ring.current.style.transform = `translate(${x}px, ${y}px)`; }); }, []);
   useEffect(() => { window.omni?.stage(!!hands || !!marks.length, !!hands); }, [hands, marks.length]);
   return (

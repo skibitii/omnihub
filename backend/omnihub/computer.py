@@ -246,6 +246,7 @@ class Desktop:
         self.on_user: Callable[[bool], None] | None = None  # the user took the mouse, or gave it back
         self.on_click: Callable[[int, int], None] | None = None
         self._mouse: Any = None
+        self.paused = False  # the helper is frozen: prepared reactions wait too
         self._until = 0.0
         self._burst: tuple[float, int, int] = (0.0, 0, 0)
         self._own: tuple[float, int, int] = (0.0, 0, 0)
@@ -775,8 +776,8 @@ class Desktop:
         def do() -> None:
             lease.nudge.clear()  # or it would end this one as well
             try:
-                if lease.polite and self.held:
-                    return  # the user is playing right now
+                if self.paused or (lease.polite and self.held):
+                    return  # the user is playing right now, or wants a break
                 for a in actions:
                     self._act(lease, a, quick=True)
             except (Killed, ValueError):

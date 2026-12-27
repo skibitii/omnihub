@@ -137,3 +137,90 @@ async def test_nobody_answers_a_wish_that_goes_to_the_builder(kit):
     await app.runs.decide(run, "approve", "", None)
     row = await kit.settle(run)
     assert row["status"] == "awaiting_human" and seen.count("Messenger") == 2  # built and checked again, and the user looks at it again
+
+
+async def test_pause_freezes_it_until_it_may_go_on(kit):
+    app = await kit.boot(lambda req: call("screenshot") if len(kit.mock.requests) < 60 else "Done.")
+    assert app.pause(True) is False and not app.paused  # nothing to freeze
+    run = await kit.chat("do a long job", **HERE)
+    while len(kit.mock.requests) < 5:
+        await asyncio.sleep(0.01)
+    assert app.pause(True) and (await app.state())["paused"]
+    await asyncio.sleep(0.3)
+    n = len(kit.mock.requests)
+    await asyncio.sleep(0.4)
+    assert len(kit.mock.requests) == n and run in app.runs.active
+    await app.runs.send("t1", "now use the blue one", [])  # writing to it wakes it
+    assert not app.paused
+    assert (await kit.settle(run))["status"] == "done"
+    assert "now use the blue one" in str(kit.mock.requests[-1].messages)
+
+
+async def test_stop_works_while_it_is_paused(kit):
+    app = await kit.boot(lambda req: call("screenshot"))
+    run = await kit.chat("do a long job", **HERE)
+    while len(kit.mock.requests) < 3:
+        await asyncio.sleep(0.01)
+    app.pause(True)
+    await app.runs.stop(run)
+    assert (await kit.settle(run))["status"] == "stopped" and not app.paused
+
+
+async def test_a_long_job_goes_on_until_nothing_is_left(kit):
+    app = await kit.boot(script(call("checkpoint", left=["mail", "photos"]), call("screenshot"), "Mail is sorted.",
+                                call("screenshot"), call("checkpoint", done=["mail", "photos"], left=[], learned=["the menu is on the right"], tell="Both are done."), "All done."))
+    app.settings["agent"]["talk"] = "much"
+    row = await kit.settle(await kit.chat("sort my mail and then my photos", **HERE))
+    assert row["status"] == "done" and row["state"]["progress"]["done"] == ["mail", "photos"]
+    assert "The job is not finished yet" in str(kit.mock.requests[3].messages[-1]) and "Still open: mail; photos" in str(kit.mock.requests[3].messages[-1])
+    assert len(kit.mock.requests) == 6
+
+
+async def test_a_question_to_the_user_is_not_run_over(kit):
+    await kit.boot(script(call("checkpoint", left=["send it"]), call("screenshot"), "Shall I send it?"))
+    assert (await kit.settle(await kit.chat("write a mail", **HERE)))["status"] == "done" and len(kit.mock.requests) == 3
+
+
+async def test_reports_are_rare(kit):
+    app = await kit.boot(script(call("checkpoint", left=["a"], tell="First."), call("checkpoint", left=[], tell="Second."), "Done."))
+    said = []
+    emit = app.bus.emit
+    app.bus.emit = lambda kind, **x: (said.append(x["text"]) if kind == "agent.note" else None, emit(kind, **x))[1]
+    run = await kit.chat("go", **HERE)
+    app.runs.active[run].spoke -= 300
+    await kit.settle(run)
+    assert said == ["First."]
+
+
+async def test_a_very_long_talk_starts_afresh_with_its_notes(kit):
+    long = "x" * 9000
+    (kit.workspace / "a.txt").write_text(long)
+    from omnihub import engine
+    app = await kit.boot()
+
+    def reply(req):
+        n = len(kit.mock.requests)
+        if n == 1:
+            return call("checkpoint", left=["the rest"], learned=["blue is right"])
+        if "blue is right" in str(req.messages[-1]) and "not finished yet" in str(req.messages[-1]):
+            return "Finished?"
+        return call("screenshot")
+    kit.mock.script = reply
+    old = engine.weight
+    engine.weight = lambda m: 60_000 * len(m)
+    try:
+        assert (await kit.settle(await kit.chat("go", **HERE)))["status"] == "done"
+    finally:
+        engine.weight = old
+    assert len(kit.mock.requests) < 9 and len(kit.mock.requests[-1].messages) < 4
+
+
+async def test_thinks_longer_about_long_wishes(kit, monkeypatch):
+    from omnihub import win
+    monkeypatch.setattr(win, "captured", lambda: False)
+    app = await kit.boot(lambda req: "ok")
+    await kit.settle(await kit.chat("hello", **HERE))
+    await kit.settle(await kit.chat("please " + "sort this and that and " * 8, id="t2", **HERE))
+    app.settings["agent"]["think"] = "high"
+    await kit.settle(await kit.chat("hello", id="t3", **HERE))
+    assert [r.effort for r in kit.mock.requests] == ["low", "medium", "high"]

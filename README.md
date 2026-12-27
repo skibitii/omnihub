@@ -2,6 +2,8 @@
 
 One app that puts the AIs you already use to work as a team, and a small helper you can talk to.
 
+[Home page](https://skibitii.github.io/omnihub/) and [privacy policy](https://skibitii.github.io/omnihub/privacy.html)
+
 - **Ask for something and get the finished thing.** An Android app comes out as an APK, a Windows program as an .exe, a website as a folder and a zip. The team plans it, writes it, opens it, tests it and installs it.
 - **Bring your own AIs. One is enough.** Sign in with the ChatGPT account you already have, or use Claude, Gemini, OpenRouter, any OpenAI-compatible service, Ollama, LM Studio, or a local model file. If Claude Code or Google Antigravity is installed and signed in, OmniHub finds it.
 - **Omni Agent.** A small box on top of your screen. Turn on *Listen to me*, then just talk: "open my calendar", "set a timer for 10 minutes", "beat this game". It answers in text. Give it any name you like and call it with "Hey ...".
@@ -40,7 +42,7 @@ Requests go straight from your device to OpenAI. The sign-in stays on this devic
 
 ## Updates
 
-New versions install by themselves: on Windows when nobody has used the PC for three minutes and no AI is working, or when you quit OmniHub. On Android it happens a few minutes after you leave the app. The first time, and before Android 12, Android asks you to confirm. A small card also lets you update at once. Chats, settings and keys stay. You can turn this off under Settings, Permissions. Versions before 1.4.0 do not have this yet: press **Update** on their card once. OmniHub asks GitHub for the newest version a moment after it starts and every six hours, and sends nothing about you. With *Local only* on, it does not look by itself.
+New versions install by themselves: on Windows when nobody has used the PC for three minutes and no AI is working, or when you quit OmniHub. On Android it happens a few minutes after you leave the app. The first time, and before Android 12, Android asks you to confirm. A small card also lets you update at once. Chats, settings and keys stay. You can turn this off under Settings, General. Versions before 1.4.0 do not have this yet: press **Update** on their card once. OmniHub asks GitHub for the newest version a moment after it starts and every six hours, and sends nothing about you. With *Local only* on, it does not look by itself.
 
 ## What works where
 
@@ -49,6 +51,8 @@ New versions install by themselves: on Windows when nobody has used the PC for t
 | Chats, teams, workflows | yes | yes |
 | Make an APK, an .exe or a website | yes | yes (an .exe can be made on a phone, but only opened on Windows) |
 | ChatGPT sign-in | yes | yes |
+| The same chats and settings on every device | yes | yes |
+| Plugins | yes | yes, the ones with a web address |
 | Claude Code and Antigravity sign-ins | yes | no, use ChatGPT, a key, OpenRouter, or connect to your PC |
 | Voice typing | yes, on the PC itself | yes, with Android's own voice typing |
 | Omni Agent | yes | yes, from Android 8. Seeing pictures of the screen needs Android 11 |
@@ -64,6 +68,22 @@ It works in every app, on phones, tablets, and laptops that run Android apps. A 
 Android wants you to switch it on yourself: OmniHub opens the right page, and you turn on **OmniHub helper**. If Android says "Restricted setting", open the app info, tap the three dots, choose **Allow restricted settings** and try again. With Android's Advanced Protection on, it cannot be switched on.
 
 It asks you before it presses a button that sends, buys, calls or deletes. It cannot answer Android's own safety questions, and some screens, such as banking apps, stay hidden from it.
+
+## Your chats on every device
+
+Chats are always saved on the device itself, without an account and without the internet.
+
+Under **Settings, Account and backup** you can sign in with Google. Your chats, memories, team, settings and the list of your plugins are then the same on every phone and computer where you sign in. OmniHub has no server for this: it uses the hidden folder that Google Drive gives each app inside your own account, and can see none of your other files.
+
+Everything is locked on your device before it leaves it (AES-256, with a key made from your passphrase). Neither Google nor the makers of OmniHub can read it. That also means nobody can reset the passphrase: if you forget it, you start over from a device that still has your chats. API keys only come along if you switch that on. Sign-ins with ChatGPT, Claude or plugins never do, and neither does what a device may do without asking.
+
+**Write to your PC from anywhere.** On the PC, turn on **Use this PC from my other devices** on the same page. Then you can choose that PC next to the text box on your phone, Googlebook or another computer. The AIs there do the work, with the files that are there. If they need your yes, the question comes to the device you are on, and an Android app they made can be installed from there. OmniHub has to be running on that PC. If it is off, you can still read the chat, your message is taken back after about a minute, and you can go on without its files on the device you hold. It is off until you turn it on, and the AIs may only do what the Permissions page on that PC allows.
+
+A **backup file**, locked the same way, does this without Google. It opens on Windows and on Android.
+
+## Plugins
+
+Settings, Plugins has more than 50 services to add with one click, such as Notion, Todoist, Linear or Hugging Face. Most open the service's own sign-in page. What your AIs ask a plugin goes to the company behind it. A plugin that sends, deletes or pays asks you first.
 
 ## Voice and privacy
 
@@ -96,6 +116,7 @@ It also fetches the English speech model (111 MB), which is too big for this rep
 | --- | --- |
 | `backend` | The engine (Python, FastAPI). Tests: `python -m pytest` |
 | `frontend` | The interface (React) and the desktop window (Electron). `npm run build`, `npx electron-builder --win` |
+| `docs` | The home page and the privacy policy |
 | `android` | The Android app and `build.py`, which packs it |
 
 To publish a version: change the number in `frontend/package.json` and `backend/omnihub/__init__.py`, build everything, then run `scripts/release.sh`. Installed apps find it by themselves. All APKs must be signed with the same key, or Android refuses the update.

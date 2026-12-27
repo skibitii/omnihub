@@ -83,3 +83,9 @@
 .animate-ripple { animation: ripple .65s var(--ease-out-soft) forwards; }
 .animate-breathe { animation: breathe 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* A finger cannot hover: what a mouse uncovers is always there on a touch screen. */
+@media (hover: none) {
+  .icon-btn.hidden { display: grid; }
+  .group-hover\/msg\:opacity-100, .group-hover\/tool\:opacity-100 { opacity: 1; }
+}

@@ -197,6 +197,7 @@ class Bar {
     void show(JSONObject a) throws JSONException {
         laptop = a.optBoolean("laptop", laptop);
         if (a.has("name")) name = a.getString("name");
+        dressing = a.optBoolean("hat", dressing);
         boolean moved = a.has("mode") && !a.getString("mode").equals(mode);
         if (a.has("mode")) mode = a.getString("mode");
         prefs.edit().putString("mode", mode).putString("name", name).apply();
@@ -211,14 +212,14 @@ class Bar {
         if (a.optBoolean("write")) write(true); else if (a.has("write") && typing) write(false);
     }
 
-    private boolean gone;
+    private boolean gone, dressing = true;
     private void draw(String text, String hears, boolean moved) {
         if (gone) return;
         if (text != null) { says.setText(text); scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN)); }
         if (hears != null) heard.setText(hears);
         boolean open = mode.equals("open");
         card.setVisibility(open ? View.VISIBLE : View.GONE);
-        boolean dressed = open && festive();
+        boolean dressed = open && dressing && festive();
         hat.setVisibility(dressed ? View.VISIBLE : View.GONE);
         ((FrameLayout.LayoutParams) card.getLayoutParams()).topMargin = dressed ? px(27) : 0;
         card.requestLayout();

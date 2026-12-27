@@ -15,7 +15,7 @@ from .computer import Desktop
 from .auto import Auto
 from .config import Config
 from .db import Database, new_id
-from .defaults import SETTINGS, SPEEDS
+from .defaults import SETTINGS, SPEEDS, TALK, THINK
 from .engine import Approvals, Turn
 from .events import EventBus
 from .mcp_client import McpManager
@@ -27,6 +27,7 @@ from .runs import Runs, public_run
 from .sound import Hearing
 from .memory import Memory
 from .speech import CHARACTER, Mouth
+from .sync import Sync
 from .snapshots import SessionMarker, SnapshotStore
 from .timers import Timers
 from .uia import Controls
@@ -60,9 +61,12 @@ class App:
         self.controls = Controls()
         self.hearing = self.desktop.sound = Hearing(config.data_dir)
         self.routines = Routines(self)
+        self.paused, self.go = False, asyncio.Event()
+        self.go.set()
         self.quick = Quick(self)
         self.memory = Memory(self)
         self.mouth = Mouth(config.data_dir)
+        self.sync = Sync(self)
         self.dirty = False
         self.live: set[Turn] = set()
         self.on_exit: Callable[[], None] = lambda: None
@@ -99,11 +103,13 @@ class App:
         self.hearing.on_reflex = self.runs.reflex
         self.timers.start()
         self.routines.start()
+        await self.sync.start()
         if self.settings["agent"]["ready"]:
             self.quick.apps()
 
     async def stop(self) -> None:
         self.closing = True
+        await self.sync.stop()
         self.desktop.kill("OmniHub is closing.")
         await asyncio.gather(*(self.runs.stop(i) for i in list(self.runs.active)))
         for t in self.jobs:
@@ -115,6 +121,23 @@ class App:
         self.controls.close()
         await self.db.close()
         self.marker.end()
+
+    def pause(self, on: bool) -> bool:
+        """Freezes the helper where it is, until its name is called or somebody writes to it. True if there was something to freeze."""
+        busy = any(x.kind == "overlay" for x in self.runs.active.values()) or self.routines.busy()
+        on = on and busy
+        if on == self.paused:
+            return busy
+        self.paused = self.desktop.paused = on
+        if on:
+            self.go.clear()
+            for x in self.runs.active.values():
+                if x.kind == "overlay" and x.lease:
+                    x.lease.nudge.set()  # ends a long wait or a reaction early
+        else:
+            self.go.set()
+        self.bus.emit("patch", patch={"paused": on})
+        return busy
 
     def hands(self, busy: bool) -> None:
         """The user took the mouse, or gave it back."""
@@ -223,7 +246,7 @@ class App:
                 "threads": await self.db.all("SELECT id,title,kind,workspace_id,config,updated FROM threads WHERE archived=0 ORDER BY updated DESC LIMIT 500"),
                 **{k: await self.db.all(q) for k, q in self.LISTS.items()}, "settings": self.public_settings(),
                 "runs": [public_run(r) for r in runs], "approvals": [i for _, i in self.approvals.open.values()],
-                "recovery": await self.recovery(), "mcp": self.mcp.describe(), "damaged_db": bool(self.db.quarantined)}
+                "recovery": await self.recovery(), "mcp": self.mcp.describe(), "paused": self.paused, "account": self.sync.describe(), "damaged_db": bool(self.db.quarantined)}
 
 
 def check_settings(s: dict[str, Any]) -> None:
@@ -252,6 +275,8 @@ def check_settings(s: dict[str, Any]) -> None:
                 raise ValueError(f"{k.replace('_', ' ')} must be a number of 0 or more.")
     if s["agent"]["speed"] not in SPEEDS:
         raise ValueError("Unknown speed.")
+    if s["agent"]["talk"] not in TALK or s["agent"]["think"] not in THINK:
+        raise ValueError("Unknown choice for the helper.")
     if not words(s["agent"]["name"]) or len(s["agent"]["name"]) > 30:
         raise ValueError("Give it a name of up to 30 letters.")
     if s["voice"]["language"] not in PACKS:

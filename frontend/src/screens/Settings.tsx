@@ -1,13 +1,14 @@
-import { Cpu, Database, Gauge, Hand, Mic, MousePointer2, Plug, Plus, Route, ScrollText, Smartphone, Trash2, Users, X, type LucideIcon } from "lucide-react";
+import { AccountPage } from "./Account";
+import { Bot, Cpu, Gauge, Hand, type LucideIcon, Mic, MousePointer2, Plug, Plus, Route, ScrollText, SlidersHorizontal, Smartphone, Trash2, UserRound, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { attempt, call, forgetPair, HERE, PERMISSIONS, saveSettings, setPlace } from "../api";
+import { attempt, call, forgetPair, HERE, PERMISSIONS, saveAgent, saveSettings, setPlace } from "../api";
 import { useStore, type SettingsTab } from "../store";
 import type { Effort, McpServer, Role, Rules, Settings as S } from "../types";
 import { cx, Dot, Picker, Row, Switch } from "../ui/kit";
 import { CheckButton } from "../ui/UpdateCard";
 import { UPDATES, VERSION } from "../update";
 import { CopyButton } from "../ui/Transcript";
-import { modelOptions } from "../ui/Controls";
+import { AgentPickers, modelOptions } from "../ui/Controls";
 import { ProviderList } from "./Providers";
 import { DevicePermissions } from "./Welcome";
 import { VoiceSettings } from "./Voice";
@@ -15,18 +16,20 @@ import { Workflows } from "./Workflows";
 
 const ALL: { id: SettingsTab; label: string; icon: LucideIcon; about: string }[] = [
   { id: "models", label: "Models", icon: Cpu, about: "Connect at least one. You can mix them freely." },
+  { id: "data", label: "Account and backup", icon: UserRound, about: "The same chats, memories and settings on all your devices, and copies to keep." },
+  { id: "general", label: "General", icon: SlidersHorizontal, about: "How OmniHub behaves on this device." },
   { id: "freedom", label: "Permissions", icon: Hand, about: "How much your AIs may do without asking you." },
   { id: "team", label: "Team", icon: Users, about: "What each agent does, which model it uses, and what it may touch." },
   { id: "workflows", label: "Workflows", icon: Route, about: "The steps your team follows in Team mode. Change these or make your own." },
   { id: "rules", label: "Rules", icon: ScrollText, about: "Rules for everyone come first, then the role's, then the model's. The later one wins. Omni Agent has its own wishes, on its own page." },
-  { id: "plugins", label: "Plugins", icon: Plug, about: "Give agents more tools with MCP servers." },
+  { id: "plugins", label: "Plugins", icon: Plug, about: "Connect services you use, and your AIs can work with them." },
+  { id: "helper", label: "Helper", icon: Bot, about: "How your personal helper thinks, talks and works." },
   { id: "computer", label: "Computer use", icon: MousePointer2, about: "How agents see and control this PC, and how you stop them." },
   { id: "voice", label: "Voice", icon: Mic, about: "Talk to Omni Agent, and give it a name." },
   { id: "limits", label: "Limits", icon: Gauge, about: "A run stops when it reaches one of these." },
   { id: "devices", label: "Phone and devices", icon: Smartphone, about: "Use OmniHub on this PC from your phone, tablet or Chromebook." },
-  { id: "data", label: "Backup and export", icon: Database, about: "Everything lives on this PC. Take a copy whenever you like." },
 ];
-const TABS = ALL.filter((t) => !HERE || !["plugins", "computer", "data", "devices"].includes(t.id));
+const TABS = ALL.filter((t) => !HERE || !["computer", "devices"].includes(t.id));
 
 /** Text that saves when you leave the field. */
 export function Text({ value, onSave, area, label, placeholder, type }: { value: string; onSave: (v: string) => void; area?: boolean; label: string; placeholder?: string; type?: string }) {
@@ -96,8 +99,19 @@ function Freedom({ s }: { s: S }) {
     <>
       <Row title="In new chats" about="You can still change it for a single chat, in the message box."><div className="w-56"><Picker plain wide align="right" label="Permission" value={g.permission} options={PERMISSIONS} onChange={(p) => save({ permission: p as typeof g.permission })} /></div></Row>
       <Row title="All my files" about={HERE ? "Every AI you connect may work in your shared storage, not only in its project folder. Android has to allow it too." : "Every AI you connect may read and change files anywhere on this PC, not only in the workspace. What they read is sent to that AI's company, unless the model runs on this PC."}><Switch label="All my files" on={g.file_access === "all"} onChange={(on) => save({ file_access: on ? "all" : "workspace" })} /></Row>
-      {UPDATES && <Row title="Update by itself" about={HERE ? "New versions install a few minutes after you leave OmniHub. Before Android 12, and the first time, Android asks you to confirm." : "New versions install when nobody is using this PC, or when you quit OmniHub."}><Switch label="Update by itself" on={g.auto_update !== false} onChange={(auto_update) => save({ auto_update })} /></Row>}
       {HERE && <><DevicePermissions /><Row title="Use OmniHub on a PC instead" about="This device then becomes the remote. Your chats here stay on this device."><button className="btn btn-quiet h-9" onClick={() => setPlace(null)}>Switch</button></Row></>}
+    </>
+  );
+}
+
+function General({ s }: { s: S }) {
+  const g = s.general, save = (p: Partial<S["general"]>) => saveSettings({ general: { ...g, ...p } });
+  return (
+    <>
+      {UPDATES && <Row title="Update by itself" about={HERE ? "New versions install a few minutes after you leave OmniHub. Before Android 12, and the first time, Android asks you to confirm." : "New versions install when nobody is using this PC, or when you quit OmniHub."}><Switch label="Update by itself" on={g.auto_update !== false} onChange={(auto_update) => save({ auto_update })} /></Row>}
+      <Row title="Enter sends the message" about="Turned off, Enter starts a new line, and Ctrl and Enter send."><Switch label="Enter sends the message" on={g.enter !== false} onChange={(enter) => save({ enter })} /></Row>
+      {window.omni && <><Row title="Tell me when work is done" about="Windows shows a silent note when a chat is finished or needs your answer while you are doing something else."><Switch label="Tell me when work is done" on={g.notify !== false} onChange={(notify) => save({ notify })} /></Row>
+      <Row title="Keep this PC awake while it works" about="The PC does not fall asleep in the middle of a long job. Afterwards it sleeps as usual."><Switch label="Keep this PC awake while it works" on={g.awake !== false} onChange={(awake) => save({ awake })} /></Row></>}
     </>
   );
 }
@@ -116,40 +130,87 @@ function RulesTab({ s }: { s: S }) {
   );
 }
 
-interface Preset { name: string; transport: McpServer["transport"]; command: string; args: string[]; about: string }
+interface Preset { name: string; group: string; transport: McpServer["transport"]; command?: string; args?: string[]; url?: string; about: string; sign: "" | "browser" | "key" }
+const STATE: Record<string, string> = { ready: "Ready", connecting: "Connecting", signing: "Waiting for you to sign in, in your browser", signin: "Needs your sign-in", error: "Failed", off: "Off", blocked: "Blocked by Local only", stopped: "Stopped" };
+
 function Plugins() {
   const mcp = useStore((x) => x.app!.mcp);
-  const [presets, setPresets] = useState<Preset[]>([]);
-  const [f, setF] = useState({ name: "", transport: "stdio" as McpServer["transport"], target: "", secrets: "" });
+  const [all, setAll] = useState<{ groups: string[]; plugins: Preset[]; node: boolean } | null>(null);
+  const [find, setFind] = useState("");
+  const [busy, setBusy] = useState("");
+  const [key, setKey] = useState<{ name: string; value: string } | null>(null);
+  const [f, setF] = useState({ name: "", transport: (HERE ? "http" : "stdio") as McpServer["transport"], target: "", secrets: "" });
   const [form, setForm] = useState(false);
-  useEffect(() => { void attempt(call<Preset[]>("GET", "/mcp/presets")).then((p) => setPresets(p ?? [])); }, []);
-  const STATE: Record<string, string> = { ready: "Running", connecting: "Starting", starting: "Starting", error: "Failed", off: "Off", blocked: "Blocked by Local only", stopped: "Stopped" };
+  useEffect(() => { void attempt(call<NonNullable<typeof all>>("GET", "/mcp/presets")).then((p) => p && setAll(p)); }, []);
   const add = async () => {
     const parts = f.target.match(/"[^"]*"|\S+/g)?.map((x) => x.replace(/^"|"$/g, "")) ?? [];
     const pairs = Object.fromEntries(f.secrets.split("\n").map((l) => l.split(/[=:](.*)/s).slice(0, 2).map((x) => x.trim())).filter((x) => x[0] && x[1]));
     const body = f.transport === "stdio" ? { command: parts[0], args: parts.slice(1), env: pairs } : { url: f.target.trim(), headers: pairs };
-    if (await attempt(call("POST", "/mcp", { name: f.name, transport: f.transport, ...body }))) { setForm(false); setF({ name: "", transport: "stdio", target: "", secrets: "" }); }
+    if (await attempt(call("POST", "/mcp", { name: f.name, transport: f.transport, ...body }))) { setForm(false); setF({ ...f, name: "", target: "", secrets: "" }); }
   };
+  const connect = async (p: Preset, secret = "") => {
+    if (p.sign === "key" && !secret) return setKey({ name: p.name, value: "" });
+    setBusy(p.name);
+    await attempt(call("POST", "/mcp", { ...p, ...(secret ? { headers: { Authorization: `Bearer ${secret}` } } : {}) }), p.sign === "browser" ? `Sign in to ${p.name} on the page that opens.` : undefined);
+    setBusy(""); setKey(null);
+  };
+  const w = find.trim().toLowerCase(), open = (all?.plugins ?? []).filter((p) => !mcp.some((m) => m.name === p.name) && (!w || `${p.name} ${p.about} ${p.group}`.toLowerCase().includes(w)));
   return (
     <>
       {mcp.map((m) => (
-        <Row key={m.id} title={m.name} about={<><span className={m.state === "ready" ? "text-good" : m.state === "error" ? "text-bad" : ""}>{STATE[m.state] ?? m.state}</span>{m.tools.length > 0 && `, ${m.tools.length} tools`}{m.error && <span className="block text-bad">{m.error}</span>}</>}>
-          <div className="flex items-center gap-2"><Switch label={`Use ${m.name}`} on={m.enabled} onChange={(enabled) => attempt(call("PATCH", `/mcp/${m.id}`, { enabled }))} />
+        <Row key={m.id} title={m.name} about={<><span className={m.state === "ready" ? "text-good" : m.state === "error" ? "text-bad" : m.state === "signin" || m.state === "signing" ? "text-warn" : ""}>{STATE[m.state] ?? m.state}</span>{m.tools.length > 0 && `, ${m.tools.length} ${m.tools.length === 1 ? "tool" : "tools"}`}{m.error && <span className="block text-bad">{m.error}</span>}</>}>
+          <div className="flex items-center gap-2">{(m.state === "signin" || m.state === "error") && <button className="btn btn-quiet h-8" onClick={() => attempt(call("POST", `/mcp/${m.id}/signin`))}>{m.state === "signin" ? "Sign in" : "Try again"}</button>}
+            <Switch label={`Use ${m.name}`} on={m.enabled} onChange={(enabled) => attempt(call("PATCH", `/mcp/${m.id}`, { enabled }))} />
             <button className="icon-btn" aria-label={`Remove ${m.name}`} title="Remove" onClick={() => attempt(call("DELETE", `/mcp/${m.id}`))}><Trash2 size={15} /></button></div>
         </Row>
       ))}
-      <h3 className="mb-1 mt-7 text-[15px] font-semibold">Add a plugin</h3>
-      {presets.filter((p) => !mcp.some((m) => m.name === p.name)).map((p) => <Row key={p.name} title={p.name} about={`${p.about} Needs Node.js.`}><button className="btn btn-quiet h-8" onClick={() => attempt(call("POST", "/mcp", p))}>Add</button></Row>)}
-      {!form ? <button className="btn btn-quiet mt-4" onClick={() => setForm(true)}><Plus size={16} />Add another MCP server</button> : (
-        <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-          <p className="text-[13px] text-warn">A plugin runs with your permissions. Only add ones you trust.</p>
+      <div className={cx("flex flex-wrap items-center gap-3", mcp.length > 0 && "mt-8")}>
+        <input type="search" className="field min-w-0 flex-1 basis-56" aria-label="Search plugins" placeholder={`Search ${all?.plugins.length ?? ""} plugins`} value={find} onChange={(e) => setFind(e.target.value)} />
+        <button className="btn btn-quiet" onClick={() => setForm(!form)}><Plus size={16} />Add your own</button>
+      </div>
+      <p className="mt-2 text-[13px] text-dim">What your AIs ask a plugin goes to the company behind it. A plugin that sends, deletes or pays asks you first.</p>
+      {form && (
+        <form className="mt-4 space-y-3 rounded-2xl border border-edge p-4" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+          <p className="text-[13px] text-warn">A plugin works with your permissions. Only add ones you trust.</p>
           <div className="grid gap-3 sm:grid-cols-2"><input className="field" required placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            <Picker plain label="Type" value={f.transport} onChange={(t) => setF({ ...f, transport: t as McpServer["transport"] })} options={[{ value: "stdio", label: "Program on this PC" }, { value: "http", label: "Web address" }, { value: "sse", label: "Web address (older SSE)" }]} /></div>
+            {!HERE && <Picker plain label="Type" value={f.transport} onChange={(t) => setF({ ...f, transport: t as McpServer["transport"] })} options={[{ value: "stdio", label: "Program on this PC" }, { value: "http", label: "Web address" }, { value: "sse", label: "Web address (older SSE)" }]} />}</div>
           <input className="field" required placeholder={f.transport === "stdio" ? "npx -y some-mcp-server" : "https://example.com/mcp"} value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })} />
           <textarea className="field min-h-16" spellCheck={false} placeholder={f.transport === "stdio" ? "Secret settings, one per line: NAME=value" : "Headers, one per line: Name: value"} value={f.secrets} onChange={(e) => setF({ ...f, secrets: e.target.value })} />
           <div className="flex gap-2"><button className="btn btn-main">Add plugin</button><button type="button" className="btn btn-bare" onClick={() => setForm(false)}>Cancel</button></div>
         </form>
       )}
+      {all?.groups.map((g) => { const list = open.filter((p) => p.group === g); return !!list.length && (
+        <section key={g} className="mt-8">
+          <h3 className="mb-1 text-[15px] font-semibold">{g}</h3>
+          {g === "On this PC" && !all.node && <p className="mb-1 text-[13px] text-warn">These need Node.js, which is not on this PC yet.</p>}
+          <div className="grid gap-x-10 sm:grid-cols-2">{list.map((p) => (
+            <div key={p.name} className="flex items-center gap-4 border-b border-line py-3">
+              <div className="min-w-0 flex-1"><div className="font-medium">{p.name}</div><div className="text-[13px] text-dim">{p.about}</div>
+                {key?.name === p.name && <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (key.value.trim()) void connect(p, key.value.trim()); }}>
+                  <input autoFocus type="password" autoComplete="off" className="field h-8 min-w-0" aria-label={`Access key for ${p.name}`} placeholder={`Access key from ${p.name}`} value={key.value} onChange={(e) => setKey({ ...key, value: e.target.value })} /><button className="btn btn-main h-8">Save</button></form>}
+              </div>
+              {key?.name !== p.name && <button className="btn btn-quiet h-8 shrink-0" disabled={busy === p.name || (p.transport === "stdio" && !all.node)} aria-label={`${p.sign ? "Sign in to" : "Add"} ${p.name}`} onClick={() => connect(p)}>{p.sign === "browser" ? "Sign in" : p.sign === "key" ? "Use a key" : "Add"}</button>}
+            </div>))}</div>
+        </section>); })}
+      {all && !open.length && <p className="mt-6 text-dim">{w ? `No plugin fits “${find.trim()}”. If the service has an MCP address, add it with “Add your own”.` : "You have added all of them."}</p>}
+    </>
+  );
+}
+
+const THINKS = [{ value: "auto", label: "By itself", hint: "Quick for small things, longer for big ones" }, { value: "low", label: "Quick", hint: "Fastest answers" }, { value: "medium", label: "Careful" }, { value: "high", label: "Thorough", hint: "Slower, better at hard tasks" }, { value: "max", label: "As hard as it can", hint: "Slowest, uses the most of your plan" }];
+const TALKS = [{ value: "quiet", label: "Rarely", hint: "Only when it is done or needs you" }, { value: "some", label: "Now and then", hint: "At most every few minutes" }, { value: "much", label: "Often", hint: "After each part of a long job" }];
+
+function HelperTab({ s }: { s: S }) {
+  const a = s.agent, c = s.computer;
+  return (
+    <>
+      <Row title="Speed and AI" about="Which AI it uses, and how quickly it moves."><div className="flex flex-wrap justify-end gap-1"><AgentPickers /></div></Row>
+      <Row title="How hard it thinks" about="Harder thinking solves more, but takes longer."><div className="w-56"><Picker plain wide align="right" label="How hard it thinks" value={a.think ?? "auto"} options={THINKS} onChange={(think) => saveAgent({ think: think as S["agent"]["think"] })} /></div></Row>
+      <Row title="Reports during long jobs" about={`${a.name} always answers when you talk to it. This is only about what it tells you by itself.`}><div className="w-56"><Picker plain wide align="right" label="Reports during long jobs" value={a.talk ?? "some"} options={TALKS} onChange={(talk) => saveAgent({ talk: talk as S["agent"]["talk"] })} /></div></Row>
+      <Row title="Use the screen only when needed" about="It first tries quicker ways, such as opening a page directly or reading a window's text, and takes a picture of the screen only if that is not enough."><Switch label="Use the screen only when needed" on={a.calm !== false} onChange={(calm) => saveAgent({ calm })} /></Row>
+      {HERE && <Row title="Step limit" about="The most steps it takes for one request."><Num label="Step limit" unit="steps" value={c.overlay_max_steps} onSave={(overlay_max_steps) => saveSettings({ computer: { ...c, overlay_max_steps } })} /></Row>}
+      <Row title="Santa hat" about="From December 1 to January 6, its box wears one."><Switch label="Santa hat" on={a.hat !== false} onChange={(hat) => saveAgent({ hat })} /></Row>
+      <p className="mt-6 max-w-[60ch] text-[13px] text-dim">Say “pause” and it holds still until you say “{a.name}”. Say “stop listening” and it stops hearing you until then.</p>
     </>
   );
 }
@@ -205,19 +266,18 @@ function Devices({ s }: { s: S }) {
   );
 }
 
-function Data({ s }: { s: S }) {
+function Export() {
   const [path, setPath] = useState("");
   const [from, setFrom] = useState("");
   const [files, setFiles] = useState(false);
   return (
     <>
-      <Row title="Local only" about="Blocks every cloud model and web plugin. Only models on this PC or your network can be used."><Switch label="Local only" on={s.general.local_only} onChange={(local_only) => saveSettings({ general: { ...s.general, local_only } })} /></Row>
-      <Row title="Export" about="Chats, team rooms, rules, memories and artifacts, as files you can read. Keys are never included." stack>
+      <Row title="Export as plain files" about="Chats, team rooms, rules, memories and artifacts, as files you can read. They are not locked. Keys are never included." stack>
         <div className="flex gap-2"><input className="field" placeholder="Leave empty to use OmniHub's own exports folder" value={path} onChange={(e) => setPath(e.target.value)} />
           {window.omni && <button className="btn btn-quiet" onClick={async () => setPath((await window.omni!.pickFolder()) ?? path)}>Choose</button>}
           <button className="btn btn-main" onClick={async () => { const r = await attempt(call<{ path: string }>("POST", "/export", { path, files }), "Exported"); if (r) window.omni?.reveal(r.path); }}>Export</button></div>
         <label className="mt-3 flex w-fit items-center gap-2.5 text-soft"><input type="checkbox" className="size-4 accent-[var(--role)]" checked={files} onChange={(e) => setFiles(e.target.checked)} />Also copy the files in my workspaces</label></Row>
-      <Row title="Import" about="Adds chats and memories from an OmniHub export. Nothing you have now is deleted." stack>
+      <Row title="Import plain files" about="Adds chats and memories from an OmniHub export. Nothing you have now is deleted." stack>
         <div className="flex gap-2"><input className="field" placeholder="Folder of an earlier export" value={from} onChange={(e) => setFrom(e.target.value)} />
           {window.omni && <button className="btn btn-quiet" onClick={async () => setFrom((await window.omni!.pickFolder()) ?? from)}>Choose</button>}
           <button className="btn btn-quiet" disabled={!from.trim()} onClick={() => attempt(call("POST", "/import", { path: from, settings: false }), "Chats imported")}>Import</button>
@@ -242,8 +302,8 @@ export function Settings() {
         <div className="drag flex h-[52px] shrink-0 items-center justify-end px-3" style={{ paddingRight: window.omni ? 150 : undefined }}><button className="btn btn-quiet h-8" onClick={() => set({ settings: null })}><X size={15} />Close</button></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-16"><div className="mx-auto max-w-[760px]">
           <h2 className="text-2xl font-semibold tracking-[-.02em]">{cur.label}</h2><p className="mb-6 mt-1.5 text-dim">{cur.about}</p>
-          {tab === "models" && <ProviderList />}{tab === "freedom" && <Freedom s={s} />}{tab === "team" && <Team s={s} />}{tab === "workflows" && <Workflows s={s} />}{tab === "rules" && <RulesTab s={s} />}{tab === "plugins" && <Plugins />}
-          {tab === "computer" && <Computer s={s} />}{tab === "voice" && <VoiceSettings />}{tab === "limits" && <Limits s={s} />}{tab === "devices" && <Devices s={s} />}{tab === "data" && <Data s={s} />}
+          {tab === "models" && <ProviderList />}{tab === "general" && <General s={s} />}{tab === "freedom" && <Freedom s={s} />}{tab === "team" && <Team s={s} />}{tab === "workflows" && <Workflows s={s} />}{tab === "rules" && <RulesTab s={s} />}{tab === "plugins" && <Plugins />}
+          {tab === "helper" && <HelperTab s={s} />}{tab === "computer" && <Computer s={s} />}{tab === "voice" && <VoiceSettings />}{tab === "limits" && <Limits s={s} />}{tab === "devices" && <Devices s={s} />}{tab === "data" && <AccountPage s={s}>{!HERE && <Export />}</AccountPage>}
         </div></div>
       </div>
     </div>

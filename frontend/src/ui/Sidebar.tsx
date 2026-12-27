@@ -1,5 +1,4 @@
-import { Archive, Brain, ChevronRight, Download, File as FileIcon, Folder, FolderOpen, FolderPlus, MessageSquare, MousePointerClick, PanelLeftClose, Pin, PinOff, Plus,
-  Search, Settings as Cog, Trash2, Users, type LucideIcon } from "lucide-react";
+import { Archive, Brain, ChevronRight, Download, File as FileIcon, Folder, FolderOpen, FolderPlus, type LucideIcon, MessageSquare, MousePointerClick, PanelLeftClose, Pin, PinOff, Plus, Search, Settings as Cog, Trash2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { attempt, call, HERE, openThread } from "../api";
 import { activeRun, OMNI, roleOf, useStore, type Section } from "../store";

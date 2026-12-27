@@ -6,12 +6,14 @@ import { begin, signOut } from "./chatgpt";
 import { AIError, ask, describe, OPENROUTER, split, type Msg, type Piece } from "./models";
 import { VERSION } from "../update";
 import * as omni from "./omni";
+import * as plugins from "./plugins";
+import * as sync from "./sync";
 import { listen, nativeFetch, open, quick, sleep, slow, type Allowed, type Installed } from "./native";
 
 type Json = Record<string, unknown>;
 interface Audit { id: number; ts: number; tool: string; decision: string; result: string }
 interface Chat { messages: Message[]; artifacts: Artifact[]; audit: Audit[] }
-interface Saved { settings: Settings; threads: Thread[]; memories: Memory[]; runs: Run[]; gone?: Record<string, number> }
+interface Saved { settings: Settings; threads: Thread[]; memories: Memory[]; runs: Run[]; gone?: Record<string, number>; touched?: Record<string, number> }
 interface Step { title: string; role: string; model: string; effort: string; task: string }
 interface Known { ref: string; name: string; provider: string; tier: number; local: boolean; vision: boolean }
 type ToolPart = Extract<Part, { type: "tool" }>;
@@ -50,7 +52,7 @@ function chat(id: string): Chat {
   if (!c) chats.set(id, (c = load<Chat>(`${id}.json`, { messages: [], artifacts: [], audit: [] })));
   return c;
 }
-const keep = (id: string) => quick("save", { name: `${id}.json`, text: JSON.stringify(chat(id)) });
+const keep = (id: string) => { db.touched = { ...db.touched, [id]: now() }; return quick("save", { name: `${id}.json`, text: JSON.stringify(chat(id)) }); };
 
 export async function start(on: (ev: ServerEvent) => void): Promise<AppState> {
   emit = (ev) => { on(ev); omni.see(); };
@@ -68,12 +70,25 @@ export async function start(on: (ev: ServerEvent) => void): Promise<AppState> {
       recovery.push({ run_id: r.id, thread_id: t.id, title: t.title, kind: r.kind, when: now() });
     }
     save();
+    plugins.start(() => emit({ type: "patch", patch: { mcp: plugins.list() } }), () => { if (!jobs.size) quick("working", { on: false }); });
     listen((kind, v) => {
       if (["resume", "helper", "covered"].includes(kind)) device = quick<Allowed>("allowed");
       if (kind !== "installed") return;
       const i = v as Installed;
       emit({ type: "notice", text: i.ok ? `${i.name} is installed. You will find it with your other apps.` : i.cancelled ? `${i.name} was not installed. Tap Install to try again.` : `${i.name} could not be installed. ${i.error ?? ""}`, level: i.ok || i.cancelled ? "info" : "error" });
       if (i.ok) emit({ type: "app.installed", package: i.package });
+    });
+    sync.start({
+      settings: () => db.settings, save: (p) => settings(p as Json), memories: () => db.memories, setMemories: (list) => { db.memories = list; memories(); }, threads: () => db.threads, touched: (id) => db.touched?.[id] ?? 0,
+      busy: (id) => [...jobs.values()].some((j) => j.run.thread_id === id), messages: (id) => chat(id).messages, artifacts: (id) => chat(id).artifacts,
+      putChat: (t, list, arts, fresh) => {
+        const c = chat(t.id), mine = db.threads.find((x) => x.id === t.id);
+        c.messages = list; c.artifacts = arts;
+        if (mine) Object.assign(mine, t); else db.threads.push(t);
+        keep(t.id); save(); emit({ type: "thread.update", thread: { ...t } });
+        for (const m of fresh) emit({ type: "message.new", message: m });
+      },
+      dropChat, plugs: plugins.plugs, setPlugs: plugins.setPlugs, keys: (ids) => { ids.forEach(renew); emit({ type: "providers.changed" }); }, push: (account) => emit({ type: "patch", patch: { account } }), idle: () => { if (!jobs.size) quick("working", { on: false }); },
     });
     omni.start({
       settings: () => db.settings, device: () => device, runs: () => db.runs, threads: () => db.threads, approvals: () => [...questions.values()].map((q) => q.info), messages: (id) => chat(id).messages,
@@ -103,7 +118,7 @@ export async function start(on: (ev: ServerEvent) => void): Promise<AppState> {
   }
   return state();
 }
-const state = (): AppState => ({ version: VERSION, threads: [...db.threads].sort((a, b) => b.updated - a.updated), workspaces: [WS], memories: db.memories, settings: db.settings, runs: db.runs, approvals: [...questions.values()].map((q) => q.info), recovery, mcp: [] });
+const state = (): AppState => ({ mcp: plugins.list(), account: sync.describe(), version: VERSION, threads: [...db.threads].sort((a, b) => b.updated - a.updated), workspaces: [WS], memories: db.memories, settings: db.settings, runs: db.runs, approvals: [...questions.values()].map((q) => q.info), recovery });
 /** Chats the team got from Omni Agent. It says when they are finished or need an answer. */
 const handed = new Set<string>();
 function open_(title: string, mode: ThreadConfig["mode"]): Thread {
@@ -166,9 +181,7 @@ export async function call(method: string, path: string, body: unknown): Promise
     case "PATCH threads": {
       const t = thread(id);
       if (b.archived) {
-        jobs.forEach((j) => { if (j.run.thread_id === id) j.stop.abort(); });
-        db.threads = db.threads.filter((x) => x !== t); db.runs = db.runs.filter((r) => r.thread_id !== id); chats.delete(id); quick("drop", { name: `${id}.json` });
-        save(); emit({ type: "thread.delete", id });
+        dropChat(id);
         return t;
       }
       if (b.title) t.title = String(b.title);
@@ -184,7 +197,7 @@ export async function call(method: string, path: string, body: unknown): Promise
       if (r?.status === "awaiting_human") { r.status = "stopped"; update(r); }
       return { ok: true };
     }
-    case "POST kill": jobs.forEach((j) => j.stop.abort()); return { ok: true };
+    case "POST kill": omni.go(); jobs.forEach((j) => j.stop.abort()); return { ok: true };
     case "POST recovery": {
       const r = recovery.find((x) => x.run_id === id);
       recovery = recovery.filter((x) => x.run_id !== id);
@@ -197,7 +210,7 @@ export async function call(method: string, path: string, body: unknown): Promise
       const m: Memory = { id: uid("mem"), title: String(b.title ?? String(b.content).slice(0, 60)), content: String(b.content), pinned: true, source: "user", updated: now() };
       db.memories = [m, ...db.memories]; return memories();
     }
-    case "PATCH memories": db.memories = db.memories.map((m) => (m.id === id ? { ...m, ...b } : m)); return memories();
+    case "PATCH memories": db.memories = db.memories.map((m) => (m.id === id ? { ...m, ...b, updated: now() } : m)); return memories();
     case "DELETE memories": db.memories = db.memories.filter((m) => m.id !== id); return memories();
     case "GET workspaces": {
       const at = q.get("path") ?? "";
@@ -210,9 +223,31 @@ export async function call(method: string, path: string, body: unknown): Promise
       return quick(id, b);
     }
     case "POST agent": return id === "quick" ? omni.instant(String(b.text)) : { ok: true };
-    case "GET mcp": return [];
+    case "POST account": {
+      const words = String(b.words ?? "");
+      if (id === "signin") return sync.signIn();
+      if (id === "unlock") await sync.unlock(words); else if (id === "restart") await sync.restart(words); else if (id === "rename") await sync.rename(words);
+      else if (id === "keys") sync.carryKeys(!!b.on); else if (id === "signout") await sync.signOut(!!b.on); else void sync.look();
+      return { ok: true };
+    }
+    case "POST far":
+      if (id === "send") await sync.sendFar(String(b.to), String(b.thread), String(b.text), (b.images ?? []) as { media_type: string; data: string }[], String(b.title), b.config as object);
+      else if (id === "file") return sync.bring(String(b.to), String(b.thread), String(b.path));
+      else await sync.tellFar(String(b.thread), id, id === "answer" ? { id: b.id, kind: b.kind, action: b.action, text: b.text } : {});
+      return { ok: true };
+    case "POST backup": return id === "restore" ? sync.restore(String(b.words), String(b.text)) : sync.backup(String(b.words), !!b.on);
+    case "GET mcp": return id === "presets" ? plugins.gallery() : plugins.list();
+    case "POST mcp": if (c === "signin") { plugins.again(id); return { ok: true }; } return plugins.add(b);
+    case "PATCH mcp": plugins.turn(id, !!b.enabled); return { ok: true };
+    case "DELETE mcp": plugins.remove(id); return { ok: true };
     default: throw new Error("This needs OmniHub on a PC.");
   }
+}
+function dropChat(id: string) {
+  jobs.forEach((j) => { if (j.run.thread_id === id) j.stop.abort(); });
+  db.threads = db.threads.filter((x) => x.id !== id); db.runs = db.runs.filter((r) => r.thread_id !== id); chats.delete(id); quick("drop", { name: `${id}.json` });
+  if (db.touched) delete db.touched[id];
+  save(); emit({ type: "thread.delete", id });
 }
 const thread = (id: string) => { const t = db.threads.find((x) => x.id === id); if (!t) throw new Error("This chat no longer exists."); return t; };
 const memories = () => { save(); emit({ type: "patch", patch: { memories: db.memories } }); return { ok: true }; };
@@ -591,7 +626,10 @@ function helper(job: Job, t: Thread) {
   const best = pinned(t) || pick(3, [], [], true);
   // Claude's strongest models start as soon as its lighter ones and need fewer looks
   const model = pinned(t) || (speed === "fast" && who(best) !== "anthropic" ? pick(2, [], [], true) : best);
-  return agent(job, t, r, model, history(t.id, 20000), shared.efforts[speed]);
+  const { think } = db.settings.agent, past = history(t.id, 20000), wish = past.at(-1)!.parts.flatMap((x) => (x.type === "text" ? [x.text] : [])).join(" ");
+  omni.begins(wish);
+  // By itself: quick for short wishes, longer for a request with many parts
+  return agent(job, t, r, model, past, think && think !== "auto" ? think : speed === "balanced" && wish.split(/\s+/).length > 22 ? "medium" : shared.efforts[speed]);
 }
 
 const one = (job: Job, t: Thread, r: Role, model: string, effort: string | undefined, again: string) => {
@@ -629,6 +667,9 @@ async function work(job: Job, t: Thread, r: Role, model: string, messages: Msg[]
   const rules = r.rules ?? {}, blocked = [...(g.blocked_tools ?? []), ...(rules.blocked_tools ?? [])], only = rules.allowed_tools ?? g.allowed_tools;
   const omnis = run.kind === "overlay", grid = /gemini/i.test(model); // Gemini gives places on a 0-1000 grid
   let tools: Spec[] = omnis ? omni.offered(device) : shared.tools.filter((x) => LEVELS[r.tools].includes(x.risk) && !blocked.includes(x.name) && (!only || only.includes(x.name)));
+  const acts = r.tools === "all" || r.tools === "exec"; // may change things in a plugin
+  const extra = r.tools === "none" ? null : await plugins.tools();
+  if (extra) tools = [...tools, ...extra.show.filter((x) => (x.risk === "read" || acts) && !blocked.includes(x.name) && (!only || only.includes(x.name)))];
   const pins = db.memories.filter((m) => m.pinned);
   const system = omnis ? [omni.prompt(db.settings, device, job.code), db.settings.agent.instructions && `How the user likes things done:\n${db.settings.agent.instructions}`,
     pins.length && `What you remember:\n${pins.slice(0, 80).map((m) => `- ${m.title}: ${m.content}`).join("\n").slice(0, 12000)}`].filter(Boolean).join("\n\n") : [g.prompt, r.prompt, rules.prompt,
@@ -653,7 +694,8 @@ async function work(job: Job, t: Thread, r: Role, model: string, messages: Msg[]
     m.status = status; m.content = m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n\n").trim();
     emit({ type: "message.update", id: m.id, thread_id: t.id, patch: { status, content: m.content, usage: m.usage } }); keep(t.id);
   };
-  let used = 0, blind = false, idle = 0, acted = false, before = 0;
+  const open = () => !!run.state.progress?.left.length, restart = (text: string, order: string) => { messages.splice(begin); acted = false; before = run.tokens; warned = false; messages.push({ role: "assistant", parts: [{ type: "text", text: text || "\u2026" }] }, { role: "user", parts: [{ type: "text", text: order }] }); };
+  let used = 0, warned = false, blind = false, idle = 0, acted = false, before = 0;
   const begin = messages.length;
   const most = omnis ? db.settings.computer.overlay_max_steps : limits.max_steps;
   const effort_ = omnis ? effort : rules.effort ?? g.effort ?? effort, max = omnis ? undefined : rules.max_tokens ?? g.max_tokens ?? undefined;
@@ -665,7 +707,7 @@ async function work(job: Job, t: Thread, r: Role, model: string, messages: Msg[]
   };
   try {
     for (let step = 0; ; step++) {
-      if (step >= most && job.goal) step = 0;
+      if (step >= most && (job.goal || (omnis && open()))) step = 0;
       if (step >= most) { put({ type: "notice", text: `Stopped after ${step} steps, the limit in Settings.` }); break; }
       if (run.tokens - before >= limits.max_tokens_per_run) throw new Error("The token limit for one request was reached. You can raise it in Settings, under Limits.");
       if (omnis) { await omni.patient(); prune(messages); }
@@ -680,8 +722,12 @@ async function work(job: Job, t: Thread, r: Role, model: string, messages: Msg[]
       if (a.stop === "length") put({ type: "notice", text: "The reply reached its length limit." });
       if (a.stop !== "tools") {
         if (!waiting() && job.goal && (idle = acted ? 0 : idle + 1) < 3) { // the next round, without everything that led to this one
-          messages.splice(begin); acted = false; before = run.tokens; step = -1;
-          messages.push({ role: "assistant", parts: [{ type: "text", text: a.text || "\u2026" }] }, { role: "user", parts: [{ type: "text", text: omni.AGAIN(job.goal) }] });
+          run.state.rounds = (run.state.rounds ?? 0) + 1; step = -1;
+          restart(a.text, omni.AGAIN(job.goal, omni.noted(run.state)));
+          continue;
+        }
+        if (omnis && !waiting() && open() && !a.text.trimEnd().endsWith("?") && (idle = acted ? 0 : idle + 1) < 2) { // it stopped, but noted parts that are still open
+          restart(a.text, omni.MORE(omni.noted(run.state))); step = -1;
           continue;
         }
         // A wish for the one who builds goes there by itself, so nobody else has to answer it first.
@@ -692,10 +738,18 @@ async function work(job: Job, t: Thread, r: Role, model: string, messages: Msg[]
         continue;
       }
       messages.push({ role: "assistant", raw: { ref: model, value: a.raw }, parts: [...(a.text ? [{ type: "text" as const, text: a.text }] : []), ...a.calls.map((c) => ({ type: "call" as const, ...c }))] });
-      if (a.calls.some((c) => c.name !== "keep_going")) acted = true;
+      if (a.calls.some((c) => !["keep_going", "checkpoint"].includes(c.name))) acted = true;
       const results: Piece[] = [];
-      for (const c of a.calls) results.push({ type: "result", id: c.id, ...(await use(job, t, r, c, put, tools.find((x) => x.name === c.name), grid)) });
+      for (const c of a.calls) {
+        const real = c.name === "plugin_use" && extra?.find(String(c.args.name)), way = real && c.args.args && typeof c.args.args === "object" && (acts || real.risk === "read") && !blocked.includes(real.name) ? { ...c, name: real.name, args: c.args.args as Json } : c;
+        results.push({ type: "result", id: c.id, ...(await use(job, t, r, way, put, way === c ? tools.find((x) => x.name === c.name) : (real as Spec), grid, extra?.find)) });
+      }
       if (waiting()) { const news = heard(); (results.at(-1) as Extract<Piece, { type: "result" }>).text += `\n\n${news.text}`; results.push(...news.images); }
+      if (omnis && !job.goal) {
+        const size = messages.flatMap((x) => x.parts).reduce((n, p) => n + ("text" in p ? p.text.length : 0), 0);
+        if (size > 420_000 && run.state.progress) { restart("", omni.MORE(omni.noted(run.state))); continue; }
+        if (size > 320_000 && !warned) { warned = true; (results.findLast((x) => x.type === "result") as Extract<Piece, { type: "result" }>).text += omni.LONG; }
+      }
       messages.push({ role: "user", parts: results });
       job.stop.signal.throwIfAborted();
     }
@@ -722,9 +776,9 @@ async function confirm(job: Job, info: Approval): Promise<string> {
   return said;
 }
 const short = (o: Json) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "string" && v.length > 4000 ? `${v.slice(0, 4000)}…` : v]));
-async function use(job: Job, t: Thread, r: Role, c: { id: string; name: string; args: Json }, put: (p: Part) => void, spec: Spec | undefined, grid: boolean): Promise<{ error: boolean; text: string; image?: string }> {
+async function use(job: Job, t: Thread, r: Role, c: { id: string; name: string; args: Json }, put: (p: Part) => void, spec: Spec | undefined, grid: boolean, plugin?: (name: string) => plugins.PluginTool | undefined): Promise<{ error: boolean; text: string; image?: string }> {
   if (!spec) return { error: true, text: `There is no tool called ${c.name}, or it is not allowed for this role.` };
-  const missing = "__invalid" in c.args ? "The arguments were not valid JSON. Send the call again." : wrong(c.args, spec.schema as unknown as Schema);
+  const missing = "__invalid" in c.args ? "The arguments were not valid JSON. Send the call again." : spec.plugin ? ((spec.schema.required as string[] | undefined) ?? []).filter((k) => c.args[k] === undefined).map((k) => `Wrong arguments: ${k} is missing.`)[0] : wrong(c.args, spec.schema as unknown as Schema);
   if (missing) return { error: true, text: missing };
   const part: ToolPart = { type: "tool", id: c.id, name: c.name, title: spec.title, args: short(c.args), state: "running" };
   let out: { error: boolean; text: string; image?: string };
@@ -738,6 +792,8 @@ async function use(job: Job, t: Thread, r: Role, c: { id: string; name: string; 
     decision = "allowed"; part.state = "running";
   }
   put(part);
+  if (job.run.kind === "overlay") { await omni.patient(); job.stop.signal.throwIfAborted(); }
+  if (c.name === "checkpoint" && job.run.kind === "overlay") return { error: false, text: omni.checkpoint(job.run.state, c.args, !!job.goal) };
   if (c.name === "keep_going" && job.run.kind === "overlay") {
     const goal = String(c.args.goal ?? "").trim().slice(0, 800), end = c.args.stop === true;
     if (goal || end) job.goal = end ? "" : goal;
@@ -748,11 +804,12 @@ async function use(job: Job, t: Thread, r: Role, c: { id: string; name: string; 
     const w = wish.get(t.id);
     if (w && omni.agreed(button, w.question, w.answer)) { wish.delete(t.id); decision = "the user had just said yes"; return true; } // one yes is for one button
     part.state = "waiting"; put(part);
-    const said = await confirm(job, { id: uid("apr"), run_id: job.run.id, thread_id: t.id, role: r.id, tool: c.name, title: spec.title, risk: "act", args: { button } });
+    const said = await confirm(job, { id: uid("apr"), run_id: job.run.id, thread_id: t.id, role: r.id, tool: c.name, title: spec.title, risk: "act", args: spec.plugin ? short(c.args) : { button } });
     part.state = "running"; put(part); decision = said === "deny" ? "denied" : "allowed";
     return said !== "deny";
   };
-  try { out = { error: false, ...(await (job.run.kind === "overlay" ? omni.use(c.name, c.args, sure, grid, () => job.stop.signal.throwIfAborted(), job.stop.signal, () => job.inbox.length > 0) : TOOLS[c.name](c.args, part, job))) }; } catch (e) { out = { error: true, text: said(e) }; }
+  if (spec.plugin && plugins.lasting(spec as plugins.PluginTool) && !(await sure(spec.title))) { part.state = "denied"; put(part); return { error: true, text: "The user did not allow this." }; }
+  try { out = { error: false, ...(await (spec.plugin ? plugins.run(c.name, c.args, job.stop.signal, plugin!) : job.run.kind === "overlay" ? omni.use(c.name, c.args, sure, grid, () => job.stop.signal.throwIfAborted(), job.stop.signal, () => job.inbox.length > 0) : TOOLS[c.name](c.args, part, job))) }; } catch (e) { out = { error: true, text: said(e) }; }
   part.state = out.error ? "error" : "done"; part.result = out.text.slice(0, 8000);
   put(part);
   const log = chat(t.id).audit;
@@ -760,7 +817,7 @@ async function use(job: Job, t: Thread, r: Role, c: { id: string; name: string; 
   keep(t.id);
   return out;
 }
-interface Spec { name: string; title: string; description: string; schema: Json; risk: string }
+interface Spec { name: string; title: string; description: string; schema: Json; risk: string; plugin?: true }
 interface Schema { required: string[]; properties: Record<string, { type: string; enum?: string[] }> }
 function wrong(a: Json, s: Schema): string {
   for (const k of s.required) if (a[k] === undefined) return `Wrong arguments: ${k} is missing.`;

@@ -6,7 +6,7 @@ if (token) contextBridge.exposeInMainWorld("omni", {
   desktop: true, url, token,
   pickFolder: ask("pickFolder"), pickFile: ask("pickFile"), hotkeys: ask("hotkeys"),
   reveal: send("reveal"), overlay: send("overlay"), focusMain: send("focusMain"), reloadHotkeys: send("reloadHotkeys"),
-  overlaySize: send("overlaySize"), clickThrough: send("clickThrough"), computer: send("computer"), sent: send("sent"), hush: send("hush"), background: send("background"), shown: () => ipcRenderer.invoke("omni:shown"), stage: send("stage"), restart: send("restart"), update: ask("update"),
+  overlaySize: send("overlaySize"), clickThrough: send("clickThrough"), computer: send("computer"), sent: send("sent"), hush: send("hush"), background: send("background"), awake: send("awake"), notice: send("notice"), shown: () => ipcRenderer.invoke("omni:shown"), stage: send("stage"), restart: send("restart"), update: ask("update"),
   away: ask("away"),
   onUpdate: (fn) => { ipcRenderer.removeAllListeners("omni:update"); ipcRenderer.on("omni:update", (_, v) => fn(v)); },
   onShown: (fn) => { ipcRenderer.removeAllListeners("omni:shown"); ipcRenderer.on("omni:shown", (_, v) => fn(v)); },

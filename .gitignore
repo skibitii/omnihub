@@ -11,5 +11,6 @@ __pycache__/
 *.pyc
 *.ort
 release-key*.json
+google.json
 engine/
 engine-work/

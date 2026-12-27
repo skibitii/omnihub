@@ -9,6 +9,7 @@ import io
 import json
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import time
@@ -26,7 +27,9 @@ from pydantic import BaseModel, Field
 from . import __version__, exporter
 from .core import App
 from .db import new_id
-from .mcp_client import PRESETS
+from .mcp_client import wants_sign_in
+from .drive import DriveError
+from .plugins import CATALOG, GROUPS
 from .providers.base import ProviderError
 from .providers.local import check_gguf
 from .providers.openrouter import SignIn
@@ -45,6 +48,12 @@ class NewThread(BaseModel):
     workspace_id: str | None = None
 
 
+class AccountIn(BaseModel):
+    words: str = ""
+    text: str = ""
+    on: bool = False
+
+
 class ThreadPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     config: dict[str, Any] | None = None
@@ -59,6 +68,19 @@ class Image(BaseModel):
 class Send(BaseModel):
     text: str = Field(min_length=1, max_length=400_000)
     images: list[Image] = Field(default_factory=list, max_length=6)
+
+
+class FarIn(BaseModel):
+    to: str = ""
+    thread: str = ""
+    text: str = ""
+    title: str = ""
+    config: dict[str, Any] = {}
+    images: list[Image] = Field(default_factory=list, max_length=6)
+    id: str = ""
+    kind: str = ""
+    action: str = ""
+    on: bool = False
 
 
 class Decision(BaseModel):
@@ -102,6 +124,7 @@ class Mcp(BaseModel):
     url: str | None = None
     env: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, str] = Field(default_factory=dict)
+    sign: Literal["", "browser", "key"] = ""
 
 
 class Model(BaseModel):
@@ -256,6 +279,7 @@ def create(app: App) -> FastAPI:
 
     @r.post("/kill")
     async def kill():
+        app.pause(False)
         routine = app.routines.stop()
         ids = await asyncio.to_thread(app.desktop.kill, "You pressed Stop.")
         for x in [x for x in app.runs.active.values() if x.kind == "overlay" and x.id not in ids]:  # busy without the mouse
@@ -268,6 +292,10 @@ def create(app: App) -> FastAPI:
     async def typing(b: Typing):
         app.desktop.hold(20 if b.on else 0)  # it does not type over a message that is being written
         return OK
+
+    @r.post("/agent/pause")
+    async def pause(b: Typing):
+        return {"working": app.pause(b.on)}
 
     @r.get("/agent/timers")
     async def get_timers():
@@ -505,7 +533,7 @@ def create(app: App) -> FastAPI:
 
     @r.get("/mcp/presets")
     async def presets():
-        return PRESETS
+        return {"groups": GROUPS, "plugins": CATALOG, "node": bool(shutil.which("npx"))}
 
     @r.post("/mcp")
     async def add_mcp(b: Mcp):
@@ -516,9 +544,20 @@ def create(app: App) -> FastAPI:
             await asyncio.to_thread(app.vault.set, f"mcp:{id_}", json.dumps({"env": b.env, "headers": b.headers}))
         conf = {"id": id_, "name": b.name, "transport": b.transport, "enabled": True}
         conf |= {"command": b.command, "args": b.args} if b.transport == "stdio" else {"url": b.url}
+        if b.transport == "http" and not b.headers and (b.sign == "browser" or await wants_sign_in(b.url or "")):
+            conf["sign"] = "browser"
         await app.save_settings({"mcp_servers": [*app.settings["mcp_servers"], conf]})
+        if conf.get("sign"):
+            await app.mcp.apply(app.settings["mcp_servers"], id_, signing=True)
         app.push_mcp()
         return {"id": id_}
+
+    @r.post("/mcp/{id_}/signin")
+    async def signin_mcp(id_: str):
+        """Opens the service's sign-in page in the browser of this PC, or tries again."""
+        await app.mcp.apply(app.settings["mcp_servers"], id_, signing=True)
+        app.push_mcp()
+        return OK
 
     @r.patch("/mcp/{id_}")
     async def patch_mcp(id_: str, b: dict[str, bool]):
@@ -529,7 +568,7 @@ def create(app: App) -> FastAPI:
     @r.delete("/mcp/{id_}")
     async def delete_mcp(id_: str):
         await app.save_settings({"mcp_servers": [c for c in app.settings["mcp_servers"] if c["id"] != id_]})
-        await asyncio.to_thread(app.vault.delete, f"mcp:{id_}")
+        await asyncio.to_thread(app.mcp.forget, id_)
         app.push_mcp()
         return OK
 
@@ -598,6 +637,64 @@ def create(app: App) -> FastAPI:
         if b"\0" in data[:8000]:
             raise HTTPException(400, "This is not a text file.")
         return {"content": data[:1_000_000].decode("utf-8", "replace") + ("\n[file cut here]" if len(data) > 1_000_000 else "")}
+
+    # one account on every device, and backups -------------------------------
+    @r.post("/account/signin")
+    async def account_signin(req: Request):
+        if not req.client or req.client.host != "127.0.0.1":
+            raise HTTPException(403, "Sign in on the PC itself. The browser has to come back to it.")
+        if not app.sync.drive.available:
+            raise HTTPException(400, "This copy of OmniHub is not registered with Google yet.")
+        return {"url": await app.sync.sign_in(BACK)}
+
+    # the AIs of another PC of the same person ------------------------------
+    @r.post("/far/{what}")
+    async def far(what: Literal["send", "answer", "stop", "forget", "allow"], b: FarIn):
+        f = app.sync.far
+        try:
+            match what:
+                case "send":
+                    if not b.text.strip():
+                        raise HTTPException(400, "Write something first.")
+                    await f.send(b.to, b.thread, b.text, [i.model_dump() for i in b.images], b.title, b.config)
+                case "answer":
+                    await f.tell(b.thread, "answer", id=b.id, kind=b.kind, action=b.action, text=b.text)
+                case "allow":
+                    await f.allow(b.on)
+                case _:
+                    await f.tell(b.thread, what)
+        except DriveError as e:
+            raise HTTPException(502, str(e)) from e
+        return OK
+
+    @r.post("/account/{what}")
+    async def account(what: Literal["unlock", "restart", "rename", "sync", "keys", "signout"], b: AccountIn):
+        s = app.sync
+        try:
+            match what:
+                case "unlock":
+                    await s.unlock(b.words)
+                case "restart":
+                    await s.restart(b.words)
+                case "rename":
+                    await s.rename(b.words)
+                case "keys":
+                    await s.carry_keys(b.on)
+                case "signout":
+                    await s.sign_out(b.on)
+                case _:
+                    app.job(s.run() if s.key and not s.stage else s.look())
+        except DriveError as e:
+            raise HTTPException(502, str(e)) from e
+        return OK
+
+    @r.post("/backup")
+    async def backup(b: AccountIn):
+        return {"path": str(await app.sync.backup(b.words, b.on))}
+
+    @r.post("/backup/restore")
+    async def restore(b: AccountIn):
+        return await app.sync.restore(b.words, b.text)
 
     @r.post("/export")
     async def export(b: ExportIn):

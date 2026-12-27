@@ -1,9 +1,11 @@
+import { question } from "../asking";
 import { AlertTriangle, ChevronDown, Pencil, Plus, Menu, MessageSquare, Monitor, MousePointerClick, PanelLeftOpen, PanelRight, Route, SlidersHorizontal, Users, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AGENT_CONFIG, answer, attempt, call, decide, HERE, patchThread, resumeRun, type AppFile } from "../api";
 import { activeRun, modelName, roleOf, usage, useStore } from "../store";
 import type { Approval, Message, Mode, Run, ThreadConfig } from "../types";
 import { Composer } from "../ui/Composer";
+import { FarCard } from "../ui/FarCard";
 import { AgentHome } from "./Agent";
 import { modelOptions, RolePicker, RunPickers } from "../ui/Controls";
 import { cx, Dot, Picker, roleStyle } from "../ui/kit";
@@ -176,13 +178,15 @@ function Details({ args }: { args: Record<string, unknown> }) {
   );
 }
 
-export function ApprovalCard({ a, small }: { a: Approval; small?: boolean }) {
+export function ApprovalCard({ a, small, reply = (x) => void answer(a.id, x) }: { a: Approval; small?: boolean; reply?: (action: "allow" | "allow_run" | "deny") => void }) {
   const role = roleOf(useStore((s) => s.app), a.role);
   const command = typeof a.args.command === "string" ? a.args.command : null;
-  if (typeof a.args.button === "string") return (
+  if (typeof a.args.button === "string" || a.tool.startsWith("mcp__")) return (
     <section aria-label="Approval needed" style={roleStyle(role.color)} className={cx("animate-pop rounded-2xl border border-edge bg-raised", small ? "p-3" : "p-4")}>
-      <h3 className="font-semibold">Shall I press “{a.args.button}”?</h3>
-      <div className="mt-3 flex gap-2"><button className="btn btn-main" onClick={() => answer(a.id, "allow")}>Yes</button><button className="btn btn-quiet" onClick={() => answer(a.id, "deny")}>No</button></div>
+      <h3 className="font-semibold">{question(a)}</h3>
+      {typeof a.args.button !== "string" && <div className={cx("mt-2 overflow-auto", small ? "max-h-28" : "max-h-72")}><Details args={a.args} /></div>}
+      <div className="mt-3 flex flex-wrap gap-2"><button className="btn btn-main" onClick={() => reply("allow")}>Yes</button><button className="btn btn-quiet" onClick={() => reply("deny")}>No</button>
+        {a.risk !== "act" && typeof a.args.button !== "string" && <button className="btn btn-bare" onClick={() => reply("allow_run")}>Yes, until this is done</button>}</div>
     </section>
   );
   return (
@@ -192,9 +196,9 @@ export function ApprovalCard({ a, small }: { a: Approval; small?: boolean }) {
         {a.diff ? <DiffView diff={a.diff} /> : command !== null ? <pre className={CODE}>{command}</pre> : <Details args={a.args} />}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn btn-main" onClick={() => answer(a.id, "allow")}>Allow once</button>
-        <button className="btn btn-quiet" title="Stops asking about this tool until the run ends" onClick={() => answer(a.id, "allow_run")}>Allow for this run</button>
-        <button className="btn btn-danger ml-auto" onClick={() => answer(a.id, "deny")}>Deny</button>
+        <button className="btn btn-main" onClick={() => reply("allow")}>Allow once</button>
+        <button className="btn btn-quiet" title="Stops asking about this tool until the run ends" onClick={() => reply("allow_run")}>Allow for this run</button>
+        <button className="btn btn-danger ml-auto" onClick={() => reply("deny")}>Deny</button>
       </div>
     </section>
   );
@@ -346,6 +350,7 @@ export function Main() {
                 </div>
               </div>
               <div className="px-5 pb-3"><div className="mx-auto max-w-[760px]">
+                <FarCard thread={thread.id} change={change} card={(a, reply) => <ApprovalCard a={a} reply={reply} />} again={(t) => dispatchEvent(new CustomEvent("omni:prompt", { detail: t }))} />
                 <Composer config={config} change={change} workspace={thread.workspace_id} />
                 <div className="mt-2 flex h-4 justify-between text-[12.5px] text-dim"><span className="truncate">{app!.workspaces.find((w) => w.id === thread.workspace_id)?.name}</span>{total.tokens > 0 && <span>{usage(total.tokens, total.cost)}</span>}</div>
               </div></div>
